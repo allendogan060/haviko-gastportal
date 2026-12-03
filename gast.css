@@ -449,3 +449,21 @@ svg { display: block; }
 .chat-input button { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--action); color: #fff; }
 .chat-input svg { width: 20px; height: 20px; }
 @media print { .tabbar, .sheet-head .round, [data-print], .btn-soft, .cartbar { display: none !important; } #app { padding: 0 !important; box-shadow: none; } }
+
+/* Bestellen am Tisch */
+.tq-hint { display: flex; gap: 10px; align-items: flex-start; margin: 4px 16px 12px; padding: 12px 14px; border-radius: 16px; background: #e3efeb; color: var(--forest, #0b3f37); font-size: 14px; line-height: 1.4; }
+.tq-hint svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.tq-cats { display: flex; gap: 8px; overflow-x: auto; padding: 0 16px 6px; scrollbar-width: none; position: sticky; top: 0; z-index: 3; background: inherit; }
+.tq-cats a { flex: none; padding: 8px 14px; border-radius: 999px; background: #fff; border: 1px solid rgba(0,0,0,.08); color: inherit; text-decoration: none; font-weight: 700; font-size: 14px; }
+.tq-field { display: grid; gap: 6px; margin: 12px 0 0; font-size: 13px; font-weight: 700; color: var(--muted, #6c7471); }
+.tq-field input, .tq-field textarea { font: inherit; font-weight: 500; color: var(--ink, #142320); border: 1px solid rgba(0,0,0,.12); border-radius: 14px; padding: 12px 14px; background: #fff; resize: vertical; }
+.tq-done { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 70px 24px 40px; }
+.tq-done h1 { margin: 6px 0 0; font-size: 26px; }
+.tq-done p { margin: 0; color: var(--muted, #6c7471); max-width: 320px; }
+.tq-done b { font-size: 20px; margin: 6px 0 14px; }
+.tq-icon { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: #fff0e8; color: #ef7b45; }
+.tq-done.accepted .tq-icon { background: #2a9a4a; color: #fff; }
+.tq-done.declined .tq-icon { background: #fbe9eb; color: #c83d4d; }
+.tq-icon svg { width: 34px; height: 34px; }
+.tq-done.pending .tq-icon svg { animation: tq-pulse 1.6s ease-in-out infinite; }
+@keyframes tq-pulse { 50% { transform: scale(.85); opacity: .6; } }

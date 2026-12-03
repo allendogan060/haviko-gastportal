@@ -341,6 +341,7 @@ function render() {
   clearInterval(state.pollTimer);
   const [page, arg] = route();
   if (page === "beleg") return renderReceipt(decodeURIComponent(arg || ""));
+  if (page === "tisch") return renderTableOrder(decodeURIComponent(arg || ""), decodeURIComponent(route()[2] || ""));
   if (!state.overview) return renderLogin();
   switch (page) {
     case "bestellungen": return renderOrders();
@@ -1002,6 +1003,114 @@ async function openNotifications() {
 // ---------------------------------------------------------------------------
 // Beleg, Bewertungen, Melden, Haviki, Konto löschen (statt alter Seite)
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Bestellen am Tisch (QR-Code am Tisch: ?r=<publicID>&table=<tableID>)
+// ---------------------------------------------------------------------------
+const tableCartKey = (pid, tid) => `haviko.tablecart.${pid}.${tid}`.toLowerCase();
+
+async function renderTableOrder(publicID, tableID) {
+  clearInterval(state.pollTimer);
+  app.innerHTML = `<div class="screen narrow"><div class="spinner" style="margin:80px auto"></div></div>`;
+  let menu;
+  try {
+    menu = await rpc("get_table_qr_menu", { p_public_id: publicID, p_table_id: tableID }, { auth: false });
+  } catch (e) {
+    app.innerHTML = `<div class="screen narrow"><div class="empty" style="margin-top:80px"><b>Tisch nicht gefunden</b>${esc(e.message)}</div></div>`;
+    return;
+  }
+  const key = tableCartKey(publicID, tableID);
+  const cart = JSON.parse(localStorage.getItem(key) || "{}");
+  const save = () => localStorage.setItem(key, JSON.stringify(cart));
+  const products = (menu.products || []).map(p => ({ ...p, price: Number(p.price || 0) }));
+  const byID = Object.fromEntries(products.map(p => [String(p.id).toLowerCase(), p]));
+  Object.keys(cart).forEach(id => { if (!byID[id]) delete cart[id]; });
+  const cats = [...(menu.categories || []), ...new Set(products.map(p => p.category))].filter((c, i, a) => c && a.indexOf(c) === i && products.some(p => p.category === c));
+  const enabled = menu.orderingEnabled;
+  const draw = () => {
+    const count = Object.values(cart).reduce((a, n) => a + n, 0);
+    const total = Object.entries(cart).reduce((a, [id, n]) => a + (byID[id]?.price || 0) * n, 0);
+    const control = i => {
+      const id = String(i.id).toLowerCase(), n = cart[id] || 0;
+      if (!enabled) return "";
+      return n ? `<span class="stepper"><button type="button" data-dec="${esc(id)}" aria-label="Weniger">${ic("minus")}</button>${n}<button type="button" data-add="${esc(id)}" aria-label="Mehr">${ic("plus")}</button></span>`
+        : `<button type="button" class="add" data-add="${esc(id)}" aria-label="${esc(i.name)} hinzufügen">${ic("plus")}</button>`;
+    };
+    app.innerHTML = `<div class="screen narrow">
+      <div class="sheet-head"><span class="round" style="background:var(--forest);color:#fff">${ic("utensils")}</span><div><h1>${esc(menu.table?.name || "Tisch")}</h1><p>${esc(menu.restaurantName || "")}${menu.table?.area ? ` · ${esc(menu.table.area)}` : ""}</p></div></div>
+      ${enabled ? `<div class="tq-hint">${ic("bell")}<span>Wähle aus und schick die Bestellung ab. Das Personal bestätigt sie und bringt alles an deinen Tisch.</span></div>`
+        : `<div class="tq-hint">${ic("utensils")}<span>Hier siehst du die Speisekarte. Zum Bestellen wende dich bitte an das Personal.</span></div>`}
+      ${cats.length > 1 ? `<div class="tq-cats">${cats.map((c, i) => `<a href="#" data-jump="tq-${i}">${esc(c)}</a>`).join("")}</div>` : ""}
+      ${cats.map((c, idx) => {
+        const list = products.filter(p => p.category === c);
+        return `<div class="m-sec" id="tq-${idx}"><h2>${esc(c)}</h2><span>${list.length} Artikel</span></div>
+          ${list.map(i => { const t = tileFor(i); return `<div class="item">
+            <div class="t"><div class="n">${esc(i.name)}</div>
+              ${i.description ? `<div class="d">${esc(i.description)}</div>` : ""}
+              ${i.allergens?.length ? `<div class="d">Allergene: ${esc(i.allergens.join(", "))}</div>` : ""}
+              <div class="p">${money.format(i.price)}</div></div>
+            <div class="tile"><div class="bg" style="background:${t.color}">${t.inner}</div>${control(i)}</div>
+          </div>`; }).join("")}`;
+      }).join("") || '<div class="empty"><b>Noch keine Speisekarte</b>Das Restaurant hat noch keine Produkte freigegeben.</div>'}
+      <div style="height:110px"></div>
+    </div>
+    ${count ? `<button type="button" class="cartbar" data-review><span class="count">${count}</span><span class="lbl"><b>Bestellung prüfen</b><small>an ${esc(menu.table?.name || "deinen Tisch")}</small></span><span class="sum">${money.format(total)}</span></button>` : ""}`;
+    app.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", () => { cart[b.dataset.add] = (cart[b.dataset.add] || 0) + 1; save(); draw(); }));
+    app.querySelectorAll("[data-dec]").forEach(b => b.addEventListener("click", () => { cart[b.dataset.dec] -= 1; if (cart[b.dataset.dec] <= 0) delete cart[b.dataset.dec]; save(); draw(); }));
+    app.querySelectorAll("[data-jump]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); document.getElementById(a.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" }); }));
+    app.querySelector("[data-review]")?.addEventListener("click", review);
+  };
+  const review = () => {
+    const lines = Object.entries(cart).map(([id, n]) => ({ p: byID[id], n })).filter(l => l.p);
+    const total = lines.reduce((a, l) => a + l.p.price * l.n, 0);
+    openSheet(`<h2>Deine Bestellung</h2><p class="sub">${esc(menu.table?.name || "Tisch")} · ${esc(menu.restaurantName || "")}</p>
+      <div class="box sum-box">${lines.map(l => `<div class="sum-row"><span>${l.n}× ${esc(l.p.name)}</span><span>${money.format(l.p.price * l.n)}</span></div>`).join("")}
+        <div class="sum-row total"><span>Gesamt</span><span>${money.format(total)}</span></div></div>
+      <label class="tq-field"><span>Dein Name (optional)</span><input id="tq-name" maxlength="60" autocomplete="given-name"></label>
+      <label class="tq-field"><span>Hinweis an die Küche (optional)</span><textarea id="tq-note" maxlength="300" rows="2" placeholder="z. B. ohne Zwiebeln"></textarea></label>
+      <p class="sub" id="tq-err" style="color:#c83d4d"></p>
+      <button type="button" class="cta" id="tq-send"><span>Bestellung abschicken</span><span>${money.format(total)}</span></button>
+      <p class="sub" style="text-align:center;margin-top:8px">Bezahlt wird wie gewohnt beim Personal.</p>`, sheet => {
+      sheet.querySelector("#tq-send").addEventListener("click", async () => {
+        const btn = sheet.querySelector("#tq-send");
+        btn.disabled = true; btn.firstElementChild.textContent = "Wird gesendet …";
+        try {
+          const res = await rpc("submit_table_qr_order", {
+            p_public_id: publicID, p_table_id: tableID,
+            p_items: lines.map(l => ({ id: l.p.id, quantity: l.n })),
+            p_note: sheet.querySelector("#tq-note").value.trim(),
+            p_guest_name: sheet.querySelector("#tq-name").value.trim()
+          }, { auth: false });
+          Object.keys(cart).forEach(k => delete cart[k]); save();
+          closeSheet();
+          trackOrder(res.id, res.total);
+        } catch (e) {
+          sheet.querySelector("#tq-err").textContent = e.message;
+          btn.disabled = false; btn.firstElementChild.textContent = "Bestellung abschicken";
+        }
+      });
+    });
+  };
+  const trackOrder = (orderID, total) => {
+    const paint = status => {
+      const s = { pending: ["hourglass", "Wartet auf Bestätigung", "Das Personal sieht deine Bestellung und bestätigt sie gleich."],
+        accepted: ["check", "Bestellung angenommen", "Deine Bestellung ist in der Küche. Guten Appetit!"],
+        declined: ["x", "Bestellung abgelehnt", "Bitte wende dich direkt an das Personal."] }[status] || ["hourglass", "Wird geprüft", ""];
+      app.innerHTML = `<div class="screen narrow"><div class="tq-done ${status}">
+        <span class="tq-icon">${ic(s[0])}</span><h1>${s[1]}</h1><p>${s[2]}</p><b>${money.format(Number(total || 0))}</b>
+        <button type="button" class="btn-soft" id="tq-more">${ic("plus")} Weiter bestellen</button></div></div>`;
+      app.querySelector("#tq-more").addEventListener("click", () => { clearInterval(state.pollTimer); draw(); });
+    };
+    paint("pending");
+    let polls = 0;
+    state.pollTimer = setInterval(async () => {
+      polls += 1;
+      try { const st = await rpc("get_table_qr_order_status", { p_order_id: orderID }, { auth: false }); if (st && st !== "pending") { clearInterval(state.pollTimer); paint(st); } } catch {}
+      if (polls > 120) clearInterval(state.pollTimer);
+    }, 5000);
+  };
+  draw();
+}
+
 async function renderReceipt(token) {
   const back = state.overview ? "/profil" : "/";
   app.innerHTML = `<div class="screen narrow">
@@ -1291,7 +1400,7 @@ async function checkConsent() {
   if (!Session.read()) {
     try { const legacy = JSON.parse(sessionStorage.getItem(LEGACY_SESSION_KEY) || "null"); if (legacy?.accessToken) Session.save(legacy); } catch {}
   }
-  if (!Session.read()) return route()[0] === "beleg" ? render() : renderLogin();
+  if (!Session.read()) return ["beleg", "tisch"].includes(route()[0]) ? render() : renderLogin();
   try { await loadOverview(); }
   catch (e) { Session.clear(); state.login.error = e.message; renderLogin(); }
 })();
