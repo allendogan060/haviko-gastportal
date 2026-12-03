@@ -328,6 +328,8 @@ function applyStatus(o, s) {
   }
   if (s.receipt_token) o.receiptToken = s.receipt_token;
   if (s.points_earned != null) o.pointsEarned = s.points_earned;
+  if (s.fulfillment) o.fulfillment = s.fulfillment;
+  if (s.delivery_address) o.deliveryAddress = s.delivery_address;
 }
 
 // ---------------------------------------------------------------------------
@@ -664,44 +666,87 @@ function renderCart() {
 // ---------------------------------------------------------------------------
 // Kasse (1:1 App)
 // ---------------------------------------------------------------------------
+async function loadDeliveryRules(publicID) {
+  state.deliveryRules = state.deliveryRules || {};
+  if (publicID in state.deliveryRules) return state.deliveryRules[publicID];
+  try { state.deliveryRules[publicID] = await rpc("direct_delivery_public_rules", { p_public_id: publicID }); }
+  catch { state.deliveryRules[publicID] = { enabled: false }; }
+  return state.deliveryRules[publicID];
+}
+function deliveryFee(rules, subtotal) {
+  if (!rules?.enabled) return 0;
+  if (rules.free_delivery_from != null && subtotal >= Number(rules.free_delivery_from)) return 0;
+  return Number(rules.delivery_fee || 0);
+}
+
 function renderCheckout(error = "") {
   const r = state.restaurant;
   if (!r || !cartLines().length) return go("/");
+  if (!state.deliveryRules || !(r.publicID in state.deliveryRules)) {
+    loadDeliveryRules(r.publicID).then((loaded) => { if (loaded?.enabled && document.getElementById("place")) renderCheckout(error); });
+  }
+  if (!state.deliveryAddress) { try { state.deliveryAddress = JSON.parse(localStorage.getItem("haviko.gast.address") || "null"); } catch {} }
+  const rules = state.deliveryRules?.[r.publicID] || { enabled: false };
+  const delivery = rules.enabled && state.fulfillment === "delivery";
   const p = state.overview?.profile || {};
-  const total = cartTotal();
+  const subtotal = cartTotal();
+  const fee = delivery ? deliveryFee(rules, subtotal) : 0;
+  const total = subtotal + fee;
   const disc = discountEuro();
+  const addr = state.deliveryAddress || {};
+  const minMissing = delivery && subtotal < Number(rules.minimum_order || 0);
   const name = state.checkoutName ?? (p.displayName || state.overview?.name || "");
   const phone = state.checkoutPhone ?? (p.phone || "");
   app.innerHTML = `<div class="screen" style="padding-bottom:140px">
-    <div class="sheet-head"><button type="button" class="round" data-go="/warenkorb" aria-label="Zurück">${ic("back")}</button><div><h1>Kasse</h1><p>Abholung · Zahlung vor Ort</p></div></div>
+    <div class="sheet-head"><button type="button" class="round" data-go="/warenkorb" aria-label="Zurück">${ic("back")}</button><div><h1>Kasse</h1><p>${delivery ? "Lieferung" : "Abholung"} · Zahlung ${delivery ? "an der Tür" : "vor Ort"}</p></div></div>
+    ${rules.enabled ? `<div class="fulfill"><button type="button" class="${delivery ? "" : "on"}" data-fulfill="pickup">${ic("takeout")}<span>Abholen</span></button><button type="button" class="${delivery ? "on" : ""}" data-fulfill="delivery">${ic("bike")}<span>Liefern</span></button></div>` : ""}
     <div class="group-title">Deine Angaben</div>
     <div class="box">
       <label class="field-row">${ic("user")}<input id="co-name" autocomplete="name" placeholder="Name" value="${esc(name)}"></label>
       <label class="field-row">${ic("phone")}<input id="co-phone" type="tel" autocomplete="tel" placeholder="Telefon" value="${esc(phone)}"></label>
     </div>
-    <div class="group-title">Abholzeit</div>
-    <div class="box"><div class="field-row" style="height:54px">${ic("clock")}<span style="font-size:18px">So schnell wie möglich</span></div></div>
+    ${delivery ? `<div class="group-title">Lieferadresse</div>
+    <div class="box">
+      <label class="field-row">${ic("home")}<input id="co-street" autocomplete="street-address" placeholder="Straße und Hausnummer" value="${esc(addr.street || "")}"></label>
+      <label class="field-row"><span style="width:22px"></span><input id="co-postal" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="PLZ" value="${esc(addr.postal || "")}" style="max-width:110px"><input id="co-city" autocomplete="address-level2" placeholder="Ort" value="${esc(addr.city || "")}"></label>
+    </div>
+    <p class="fine" style="margin:6px 4px 0">Wir liefern in: ${esc((rules.postal_codes || []).join(", "))}${Number(rules.minimum_order) ? ` · Mindestbestellwert ${money.format(rules.minimum_order)}` : ""}</p>` : ""}
+    <div class="group-title">${delivery ? "Lieferzeit" : "Abholzeit"}</div>
+    <div class="box"><div class="field-row" style="height:54px">${ic("clock")}<span style="font-size:18px">${delivery && rules.minutes ? `ca. ${rules.minutes} Minuten` : "So schnell wie möglich"}</span></div></div>
     <div class="group-title">Zahlungsart</div>
     <div class="box">
-      <div class="pay"><span class="ic" style="background:var(--action)">${ic("cash")}</span><span class="t"><b>Vor Ort bezahlen</b><span>Bar oder Karte bei Abholung</span></span><span class="radio on"></span></div>
+      <div class="pay"><span class="ic" style="background:var(--action)">${ic("cash")}</span><span class="t"><b>${delivery ? "Bei Lieferung bezahlen" : "Vor Ort bezahlen"}</b><span>${delivery ? "Bar oder Karte an der Tür" : "Bar oder Karte bei Abholung"}</span></span><span class="radio on"></span></div>
       <div class="pay off"><span class="ic" style="background:#3a3a3c;font-weight:700;font-size:15px">Pay</span><span class="t"><b>Apple Pay</b><span>Bald verfügbar</span></span><span class="radio"></span></div>
       <div class="pay off"><span class="ic" style="background:#8fa6e8">${ic("card")}</span><span class="t"><b>Karte</b><span>Bald verfügbar</span></span><span class="radio"></span></div>
     </div>
     <div class="group-title">Zusammenfassung</div>
     <div class="box sum-box">
-      <div class="sum-row"><span>Zwischensumme</span><span>${money.format(total)}</span></div>
+      <div class="sum-row"><span>Zwischensumme</span><span>${money.format(subtotal)}</span></div>
+      ${delivery ? `<div class="sum-row"><span>Liefergebühr</span><span>${fee ? money.format(fee) : "kostenlos"}</span></div>` : ""}
       ${disc ? `<div class="sum-row"><span>Haviko Punkte</span><span class="green">−${money.format(disc)}</span></div>` : ""}
-      <div class="sum-row total"><span>Zu zahlen vor Ort</span><span>${money.format(total - disc)}</span></div>
-      <div class="earn"><span class="coin">H</span>Du sammelst <b>+${Math.floor(total - disc)} Punkte</b></div>
+      <div class="sum-row total"><span>${delivery ? "Zu zahlen bei Lieferung" : "Zu zahlen vor Ort"}</span><span>${money.format(total - disc)}</span></div>
+      <div class="earn"><span class="coin">H</span>Du sammelst <b>+${Math.floor(subtotal - disc)} Punkte</b></div>
     </div>
+    ${minMissing ? `<div class="err">Mindestbestellwert für Lieferung: ${money.format(rules.minimum_order)}</div>` : ""}
     ${error ? `<div class="err">${esc(error)}</div>` : ""}
   </div>
-  <div class="bottom-cta"><button type="button" class="cta" id="place"><span>Zahlungspflichtig bestellen</span><span>${money.format(total - disc)}</span></button>
+  <div class="bottom-cta"><button type="button" class="cta" id="place" ${minMissing ? "disabled" : ""}><span>Zahlungspflichtig bestellen</span><span>${money.format(total - disc)}</span></button>
     <p class="fine">Mit der Bestellung akzeptierst du die AGB und Datenschutzhinweise.</p></div>`;
   bindCommon();
   document.getElementById("co-name").addEventListener("input", e => { state.checkoutName = e.target.value; });
   document.getElementById("co-phone").addEventListener("input", e => { state.checkoutPhone = e.target.value; });
   document.getElementById("place").addEventListener("click", placeOrder);
+  document.querySelectorAll("[data-fulfill]").forEach(b => b.addEventListener("click", () => { saveAddressInputs(); state.fulfillment = b.dataset.fulfill; renderCheckout(); }));
+  ["co-street", "co-postal", "co-city"].forEach(id => document.getElementById(id)?.addEventListener("input", saveAddressInputs));
+}
+function saveAddressInputs() {
+  if (!document.getElementById("co-street")) return;
+  state.deliveryAddress = {
+    street: document.getElementById("co-street").value,
+    postal: document.getElementById("co-postal").value,
+    city: document.getElementById("co-city").value
+  };
+  try { localStorage.setItem("haviko.gast.address", JSON.stringify(state.deliveryAddress)); } catch {}
 }
 
 async function placeOrder() {
@@ -709,6 +754,14 @@ async function placeOrder() {
   const name = document.getElementById("co-name").value.trim();
   const phone = document.getElementById("co-phone").value.trim();
   if (!name || phone.replace(/\D/g, "").length < 6) return renderCheckout("Bitte gib deinen Namen und eine Telefonnummer an.");
+  const rules = state.deliveryRules?.[state.restaurant.publicID];
+  const delivery = rules?.enabled && state.fulfillment === "delivery";
+  saveAddressInputs();
+  const addr = state.deliveryAddress || {};
+  if (delivery) {
+    if ((addr.street || "").trim().length < 3 || !/^\d{5}$/.test((addr.postal || "").trim()) || (addr.city || "").trim().length < 2) return renderCheckout("Bitte gib eine vollständige Lieferadresse an.");
+    if (!(rules.postal_codes || []).includes((addr.postal || "").trim())) return renderCheckout("Leider liefert das Restaurant nicht an diese Postleitzahl.");
+  }
   btn.disabled = true;
   btn.firstElementChild.textContent = "Wird gesendet …";
   const r = state.restaurant;
@@ -716,13 +769,18 @@ async function placeOrder() {
   const disc = discountEuro();
   const requestID = state.requestID;
   try {
-    const status = await rpc("create_direct_pickup_order_with_points", {
+    const params = {
       p_public_id: r.publicID, p_request_id: requestID, p_name: name, p_phone: phone,
       p_cart: lines.map(l => ({ id: l.item.id, quantity: l.quantity, displayed_price: l.price, ...(l.size ? { size: l.size } : {}) })),
       p_note: state.note.trim(), p_redeem_points: disc * 100
-    });
+    };
+    const status = delivery
+      ? await rpc("create_direct_delivery_order", { ...params, p_street: addr.street.trim(), p_postal_code: addr.postal.trim(), p_city: addr.city.trim() })
+      : await rpc("create_direct_pickup_order_with_points", params);
     const order = {
       id: status.id, requestID, publicID: r.publicID, restaurantName: r.name, logo: r.info?.logoData || null,
+      fulfillment: delivery ? "delivery" : "pickup",
+      deliveryAddress: delivery ? `${addr.street.trim()}, ${addr.postal.trim()} ${addr.city.trim()}` : null,
       createdAt: new Date().toISOString(), status: status.status || "pending", total: Number(status.total ?? cartTotal() - disc),
       itemsText: lines.map(l => (l.quantity > 1 ? `${l.quantity}× ` : "") + l.item.name + (l.size ? ` (${l.size})` : "")).join(", "),
       items: lines.map(l => ({ id: l.item.id, quantity: l.quantity, size: l.size }))
@@ -746,18 +804,18 @@ function liveCard(o) {
   const due = o.dueAt ? new Date(o.dueAt) : null;
   const icon = failed ? "x" : (step >= 3 ? "check" : step === 2 ? "flame" : "hourglass");
   return `<div class="live ${failed ? "failed" : ""}" data-track="${esc(o.id)}">
-    <div class="top"><div class="t"><small>Abholung · ${esc(o.restaurantName)}</small><h3>${esc(STATUS_TITLES[o.status] || "Bestellung erfasst")}</h3>
+    <div class="top"><div class="t"><small>${o.fulfillment === "delivery" ? "Lieferung" : "Abholung"} · ${esc(o.restaurantName)}</small><h3>${esc(STATUS_TITLES[o.status] || "Bestellung erfasst")}</h3>
       ${due && !failed && step < 3 ? `<div class="eta">Fertig ca. um ${due.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr</div>` : ""}</div>
       <span class="ring">${ic(icon)}</span></div>
     ${failed ? "" : `<div class="bars"><i class="${step >= 1 ? "on" : ""}" style="${step === 0 ? "background:var(--gold)" : ""}"></i><i class="${step >= 2 ? "on" : ""}"></i><i class="${step >= 3 ? "on" : ""}"></i></div>
-    <div class="lbls"><span>Bestätigt</span><span>Zubereitung</span><span>Abholbereit</span></div>`}
+    <div class="lbls"><span>Bestätigt</span><span>Zubereitung</span><span>${o.fulfillment === "delivery" ? "Unterwegs" : "Abholbereit"}</span></div>`}
   </div>`;
 }
 function renderTracking(id) {
   const o = storedOrders().find(x => x.id === id);
   if (!o) return go("/bestellungen");
   app.innerHTML = `<div class="screen">
-    <div class="sheet-head"><button type="button" class="round" data-go="/bestellungen" aria-label="Zurück">${ic("back")}</button><div><h1>Deine Bestellung</h1><p>${esc(o.restaurantName)} · Abholung</p></div></div>
+    <div class="sheet-head"><button type="button" class="round" data-go="/bestellungen" aria-label="Zurück">${ic("back")}</button><div><h1>Deine Bestellung</h1><p>${esc(o.restaurantName)} · ${o.fulfillment === "delivery" ? "Lieferung" : "Abholung"}</p></div></div>
     <div style="height:10px"></div>
     ${liveCard(o)}
     <div class="group-title">Bestellung</div>

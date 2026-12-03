@@ -467,3 +467,8 @@ svg { display: block; }
 .tq-icon svg { width: 34px; height: 34px; }
 .tq-done.pending .tq-icon svg { animation: tq-pulse 1.6s ease-in-out infinite; }
 @keyframes tq-pulse { 50% { transform: scale(.85); opacity: .6; } }
+
+.fulfill { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 14px; padding: 4px; border-radius: 14px; background: rgba(120,120,128,.14); }
+.fulfill button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border: 0; border-radius: 11px; background: transparent; font: 600 16px/1 inherit; color: inherit; cursor: pointer; }
+.fulfill button svg { width: 20px; height: 20px; }
+.fulfill button.on { background: var(--card, #fff); box-shadow: 0 1px 4px rgba(0,0,0,.12); color: var(--action); }
