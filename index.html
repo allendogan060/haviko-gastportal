@@ -16,14 +16,15 @@
     // Alte Links (Rechnung, Tisch-QR, Magic-Link) laufen weiter über die bisherige Seite.
     (function () {
       var q = new URLSearchParams(location.search);
-      if (q.get("receipt") || q.get("table")) location.replace("/legacy.html" + location.search + location.hash);
+      if (q.get("receipt")) location.replace("/#/beleg/" + encodeURIComponent(q.get("receipt")));
+      else if (q.get("table")) location.replace("/legacy.html" + location.search + location.hash);
     })();
   </script>
-  <link rel="stylesheet" href="/gast.css?v=3">
+  <link rel="stylesheet" href="/gast.css?v=4">
   <script src="https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js" defer></script>
 </head>
 <body>
   <div id="app"><div class="spinner"></div></div>
-  <script src="/gast.js?v=3"></script>
+  <script src="/gast.js?v=4"></script>
 </body>
 </html>

@@ -146,6 +146,7 @@ function friendlyError(message) {
   if (m.includes("not enough") || m.includes("insufficient")) return "Du hast nicht genug Haviko Punkte.";
   if (m.includes("minimum")) return "Der Mindestbestellwert ist noch nicht erreicht.";
   if (m.includes("closed") || m.includes("disabled") || m.includes("not accepting")) return "Das Restaurant nimmt gerade keine Bestellungen an.";
+  if (m.includes("invalid input syntax")) return "Dieser Link ist ungültig oder nicht mehr verfügbar.";
   if (m.includes("price")) return "Die Preise haben sich geändert. Bitte lade die Speisekarte neu.";
   return message || "Das hat gerade nicht geklappt. Bitte versuche es erneut.";
 }
@@ -338,8 +339,9 @@ function route() { return (location.hash.replace(/^#/, "") || "/").split("/").fi
 
 function render() {
   clearInterval(state.pollTimer);
-  if (!state.overview) return renderLogin();
   const [page, arg] = route();
+  if (page === "beleg") return renderReceipt(decodeURIComponent(arg || ""));
+  if (!state.overview) return renderLogin();
   switch (page) {
     case "bestellungen": return renderOrders();
     case "wallet": return renderWallet();
@@ -608,8 +610,12 @@ function openInfoSheet(r) {
       ${r.info?.phone ? `<a class="row" href="tel:${esc(r.info.phone.replace(/[^0-9+]/g, ""))}">${ic("phone")}<span class="t">${esc(r.info.phone)}</span>${ic("chev", "chev")}</a>` : ""}
       ${r.info?.website ? `<a class="row" href="${esc(r.info.website.startsWith("http") ? r.info.website : "https://" + r.info.website)}" target="_blank" rel="noopener">${ic("globe")}<span class="t">Webseite</span>${ic("chev", "chev")}</a>` : ""}
       <a class="row" href="${esc(reservationURL(r))}">${ic("calendar")}<span class="t">Tisch reservieren</span>${ic("chev", "chev")}</a>
-      ${r.restaurantID ? `<a class="row danger" href="/legacy.html">${ic("alert")}<span class="t">Restaurant melden</span>${ic("chev", "chev")}</a>` : ""}
-    </div>`);
+      ${r.restaurantID ? `<a class="row" href="#" data-reviews>${ic("chatStar")}<span class="t">Bewertungen</span>${ic("chev", "chev")}</a>
+      <a class="row danger" href="#" data-report>${ic("alert")}<span class="t">Restaurant melden</span>${ic("chev", "chev")}</a>` : ""}
+    </div>`, sheet => {
+    sheet.querySelector("[data-reviews]")?.addEventListener("click", e => { e.preventDefault(); openReviews(r); });
+    sheet.querySelector("[data-report]")?.addEventListener("click", e => { e.preventDefault(); openReport(r); });
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -759,7 +765,7 @@ function renderTracking(id) {
       <div class="sum-row total"><span>Zu zahlen vor Ort</span><span>${money.format(Number(o.total || 0))}</span></div>
       ${o.pointsEarned ? `<div class="earn"><span class="coin">H</span>Gesammelt <b>+${o.pointsEarned} Punkte</b></div>` : ""}
     </div>
-    ${o.receiptToken ? `<div style="margin:14px 16px"><a class="btn-soft" href="/legacy.html?receipt=${encodeURIComponent(o.receiptToken)}">${ic("receipt")} Rechnung ansehen</a></div>` : ""}
+    ${o.receiptToken ? `<div style="margin:14px 16px"><a class="btn-soft" href="#/beleg/${encodeURIComponent(o.receiptToken)}">${ic("receipt")} Rechnung ansehen</a></div>` : ""}
   </div>${tabbar("bestellungen")}`;
   bindCommon();
   if (!FINAL.includes(o.status)) {
@@ -894,8 +900,8 @@ function renderProfile() {
     <div class="list">
       ${row("file", "Digitale Belege", "data-receipts")}
       ${row("seal", "Stempelkarten und Vorteile", 'data-go="/wallet"')}
-      ${row("chatStar", "Bewertungen", "data-legacy")}
-      ${row("chat", "Haviki fragen", "data-legacy")}
+      ${row("chatStar", "Bewertungen", "data-myreviews")}
+      ${row("chat", "Haviki fragen", "data-chat")}
     </div>
     <div class="group-title">App</div>
     <div class="list">
@@ -908,14 +914,16 @@ function renderProfile() {
     <div class="group-title">Sitzung</div>
     <div class="list">
       ${row("logout", "Abmelden", "data-logout", "danger")}
-      ${row("trash", "Konto löschen", "data-legacy", "danger")}
+      ${row("trash", "Konto löschen", "data-delete", "danger")}
     </div>
   </div>${tabbar("profil")}`;
   bindCommon();
   app.querySelector("[data-edit]").addEventListener("click", openProfileEditor);
   app.querySelector("[data-receipts]").addEventListener("click", openReceipts);
   app.querySelector("[data-about]").addEventListener("click", () => openSheet(`<h2>Haviko Gastportal</h2><p class="sub">Bestellen, reservieren und Haviko Punkte sammeln - im Web genauso wie in der App.</p><a class="cta center" href="https://apps.apple.com/app/id6794772408" target="_blank" rel="noopener">App laden</a>`));
-  app.querySelectorAll("[data-legacy]").forEach(b => b.addEventListener("click", () => { location.href = "/legacy.html"; }));
+  app.querySelector("[data-myreviews]").addEventListener("click", openMyReviews);
+  app.querySelector("[data-chat]").addEventListener("click", openChat);
+  app.querySelector("[data-delete]").addEventListener("click", openDeleteAccount);
   app.querySelector("[data-logout]").addEventListener("click", () => { Session.clear(); state.overview = null; state.login = { stage: "email", intent: "login", email: "", error: "", busy: false }; location.hash = ""; render(); });
 }
 function openProfileEditor() {
@@ -976,7 +984,7 @@ async function openWalletCode() {
 }
 function openReceipts() {
   const list = (state.overview.receipts || []).slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-  openSheet(`<h2>Digitale Belege</h2>${list.length ? `<div class="list" style="margin:8px 0 0">${list.map(r => `<a class="row" href="/legacy.html?receipt=${encodeURIComponent(r.token)}">${ic("receipt")}<span class="t">${esc(r.restaurantName || r.invoiceNumber || "Beleg")}<br><small style="color:var(--muted)">${r.createdAt ? new Date(r.createdAt).toLocaleDateString("de-DE") : ""} · ${money.format(Number(r.grossAmount || 0))}</small></span>${ic("chev", "chev")}</a>`).join("")}</div>` : '<p class="sub">Noch keine digitalen Belege.</p>'}`);
+  openSheet(`<h2>Digitale Belege</h2>${list.length ? `<div class="list" style="margin:8px 0 0">${list.map(r => `<a class="row" href="#/beleg/${encodeURIComponent(r.token)}" data-close>${ic("receipt")}<span class="t">${esc(r.restaurantName || r.invoiceNumber || "Beleg")}<br><small style="color:var(--muted)">${r.createdAt ? new Date(r.createdAt).toLocaleDateString("de-DE") : ""} · ${money.format(Number(r.grossAmount || 0))}</small></span>${ic("chev", "chev")}</a>`).join("")}</div>` : '<p class="sub">Noch keine digitalen Belege.</p>'}`);
 }
 async function openNotifications() {
   openSheet(`<h2>Mitteilungen</h2><div id="nl"><div class="spinner" style="margin:30px auto"></div></div>`);
@@ -989,6 +997,172 @@ async function openNotifications() {
     const el = document.getElementById("nl");
     if (el) el.innerHTML = `<div class="err" style="margin:0">${esc(e.message)}</div>`;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Beleg, Bewertungen, Melden, Haviki, Konto löschen (statt alter Seite)
+// ---------------------------------------------------------------------------
+async function renderReceipt(token) {
+  const back = state.overview ? "/profil" : "/";
+  app.innerHTML = `<div class="screen narrow">
+    <div class="sheet-head"><button type="button" class="round" data-go="${back}" aria-label="Zurück">${ic("back")}</button><div><h1>Digitale Rechnung</h1><p id="rc-sub">Wird geladen …</p></div></div>
+    <div id="rc"><div class="spinner" style="margin:40px auto"></div></div>
+  </div>`;
+  bindCommon();
+  const el = document.getElementById("rc");
+  try {
+    const r = await rpc("get_public_receipt", { p_token: token }, { auth: false });
+    if (!r || !r.invoiceNumber) throw new Error("Dieser Rechnungslink ist nicht mehr verfügbar.");
+    const items = (Array.isArray(r.items) ? r.items : []).map(i => {
+      const q = Number(i.quantity ?? i.count ?? 1), u = Number(i.unit_price ?? i.unitPrice ?? i.price ?? 0);
+      return { name: i.name ?? i.productName ?? "Position", q, total: q * u };
+    });
+    const fiscal = [["Kassen-Ser.-Nr.", r.cashRegisterSerialNumber], ["TSE-Ser.-Nr.", r.tseSerialNumber], ["Transaktion Nr.", r.tseTransactionNumber], ["Signaturzähler", r.tseSignatureCounter], ["Signatur", r.tseSignature]].filter(([, v]) => v != null && String(v).trim() !== "");
+    document.getElementById("rc-sub").textContent = r.restaurantName || "Haviko Restaurant";
+    const contact = [r.restaurantAddress, r.restaurantPhone, r.restaurantEmail].filter(v => v && String(v).trim()).map(esc).join(" · ");
+    el.innerHTML = `
+      <div class="box sum-box">
+        <div class="rc-head"><b>${esc(r.restaurantName || "Haviko Restaurant")}</b>${contact ? `<small>${contact}</small>` : ""}</div>
+        <div class="sum-row" style="color:var(--muted)"><span>Rechnung ${esc(r.invoiceNumber)}</span><span>${r.createdAt ? new Date(r.createdAt).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" }) : ""}</span></div>
+        <div class="sum-row" style="color:var(--muted)"><span>${esc(r.sourceName || "Direktverkauf")}</span><span>${esc(r.paymentMethodName || "Zahlung")}</span></div>
+        <div class="rc-sep"></div>
+        ${items.map(i => `<div class="sum-row"><span>${i.q}× ${esc(i.name)}</span><span>${money.format(i.total)}</span></div>`).join("") || '<div class="sum-row"><span>Keine Positionen hinterlegt</span></div>'}
+        <div class="sum-row total"><span>Gesamt</span><span>${money.format(Number(r.grossAmount || 0))}</span></div>
+      </div>
+      ${fiscal.length || r.qrCodeData ? `<div class="group-title">Fiskalisierung</div><div class="box sum-box">${fiscal.map(([l, v]) => `<div class="sum-row"><span>${esc(l)}</span><span class="mono">${esc(String(v))}</span></div>`).join("")}${r.qrCodeData ? '<div class="qr-box" id="rc-qr"></div>' : ""}</div>` : ""}
+      <div style="display:grid;gap:10px;margin:16px">
+        <button type="button" class="cta center" data-print>${ic("receipt")} Beleg speichern oder drucken</button>
+        ${/^https:\/\//i.test(r.tipLinkURL || "") ? `<a class="btn-soft" href="${esc(r.tipLinkURL)}" target="_blank" rel="noopener">${ic("heart")} Trinkgeld geben</a>` : ""}
+      </div>`;
+    el.querySelector("[data-print]").addEventListener("click", () => window.print());
+    if (r.qrCodeData && window.QRCode?.toDataURL) {
+      const url = await window.QRCode.toDataURL(r.qrCodeData, { margin: 1, width: 360, color: { dark: "#094038", light: "#ffffff" } });
+      document.getElementById("rc-qr").innerHTML = `<img src="${url}" alt="Fiskalischer QR-Code">`;
+    }
+  } catch (e) {
+    document.getElementById("rc-sub").textContent = "Nicht verfügbar";
+    el.innerHTML = `<div class="empty"><b>Rechnung nicht verfügbar</b>${esc(e.message)}</div>`;
+  }
+}
+
+const stars = n => Array.from({ length: 5 }, (_, i) => `<span class="${i < Math.round(n) ? "on" : ""}">${ic("star")}</span>`).join("");
+function visitedRestaurants() {
+  const res = state.overview?.reservations || [];
+  const ids = [...new Set(res.filter(x => x.status === "completed").map(x => x.restaurantID))];
+  return allRestaurants().filter(r => ids.includes(r.restaurantID));
+}
+function openMyReviews() {
+  const list = visitedRestaurants();
+  const all = list.length ? list : allRestaurants().filter(r => r.restaurantID);
+  openSheet(`<h2>Bewertungen</h2><p class="sub">${list.length ? "Bewerte Restaurants, die du besucht hast." : "Sieh dir an, was andere Gäste sagen."}</p>
+    <div class="list" style="margin:0">${all.map(r => `<button type="button" class="row" data-rv="${esc(r.restaurantID)}">${ic("store")}<span class="t">${esc(r.name)}</span>${ic("chev", "chev")}</button>`).join("") || '<p class="sub">Noch keine Restaurants.</p>'}</div>`, sheet => {
+    sheet.querySelectorAll("[data-rv]").forEach(b => b.addEventListener("click", () => openReviews(all.find(r => r.restaurantID === b.dataset.rv))));
+  });
+}
+async function openReviews(r) {
+  openSheet(`<h2>${esc(r.name)}</h2><p class="sub">Bewertungen</p><div id="rv"><div class="spinner" style="margin:30px auto"></div></div>`);
+  const el = () => document.getElementById("rv");
+  try {
+    const [list, sum] = await Promise.all([
+      rpc("list_public_guest_reviews", { p_restaurant_id: r.restaurantID }),
+      rpc("get_public_review_summary", { p_restaurant_id: r.restaurantID, p_days: 90 })
+    ]);
+    const reviews = Array.isArray(list) ? list : [];
+    const avg = Number(sum?.average_rating ?? sum?.averageRating ?? r.ratingAverage ?? 0);
+    const visit = (state.overview?.reservations || []).filter(x => x.restaurantID === r.restaurantID && x.status === "completed").sort((a, b) => new Date(b.startsAt || 0) - new Date(a.startsAt || 0))[0];
+    if (!el()) return;
+    el().innerHTML = `
+      <div class="rv-sum"><b>${avg ? avg.toFixed(1).replace(".", ",") : "–"}</b><div><div class="stars">${stars(avg)}</div><small>${reviews.length} Bewertungen</small></div></div>
+      ${visit ? `<form class="rv-compose" id="rvf"><b>Deinen Besuch bewerten</b><div class="stars pick">${[1,2,3,4,5].map(n => `<button type="button" data-star="${n}">${ic("star")}</button>`).join("")}</div><textarea name="c" rows="3" maxlength="1000" placeholder="Wie war dein Besuch?"></textarea><div id="rvf-err"></div><button class="cta center" type="submit">Bewertung senden</button></form>` : ""}
+      ${reviews.map(v => `<article class="rv-card"><div class="rv-top"><b>${esc(v.guest_name || "Gast")}</b><div class="stars">${stars(v.rating)}</div></div><small>${v.is_verified ? "Verifizierter Besuch" : "Gastbewertung"}${v.created_at ? " · " + new Date(v.created_at).toLocaleDateString("de-DE") : ""}</small><p>${esc(v.comment || "")}</p>${v.public_reply ? `<div class="rv-reply"><b>Antwort des Restaurants</b>${esc(v.public_reply)}</div>` : ""}<button type="button" class="rv-help ${v.is_helpful ? "on" : ""}" data-help="${esc(v.id)}">Hilfreich · ${Number(v.helpful_count || 0)}</button></article>`).join("") || '<p class="sub">Noch keine Bewertungen.</p>'}`;
+    el().querySelectorAll("[data-help]").forEach(b => b.addEventListener("click", async () => { try { await rpc("toggle_guest_review_helpful", { p_review_id: b.dataset.help }); openReviews(r); } catch (e) { toast(e.message); } }));
+    const f = document.getElementById("rvf");
+    if (f) {
+      let rating = 0;
+      f.querySelectorAll("[data-star]").forEach(b => b.addEventListener("click", () => { rating = +b.dataset.star; f.querySelectorAll("[data-star]").forEach(x => x.classList.toggle("on", +x.dataset.star <= rating)); }));
+      f.addEventListener("submit", async e => {
+        e.preventDefault();
+        const err = f.querySelector("#rvf-err");
+        if (!rating) { err.innerHTML = '<div class="err" style="margin:0">Bitte wähle 1 bis 5 Sterne.</div>'; return; }
+        try {
+          await rpc("submit_guest_review", { p_confirmation_code: visit.confirmationCode, p_rating: rating, p_comment: f.c.value, p_contact_requested: false });
+          toast("Danke für deine Bewertung"); openReviews(r);
+        } catch (x) { err.innerHTML = `<div class="err" style="margin:0">${esc(String(x.message).includes("duplicate") ? "Für diesen Besuch gibt es schon eine Bewertung." : x.message)}</div>`; }
+      });
+    }
+  } catch (e) { if (el()) el().innerHTML = `<div class="err" style="margin:0">${esc(e.message)}</div>`; }
+}
+function openReport(r) {
+  const reasons = ["Falsche oder irreführende Angaben", "Verdacht auf Betrug / Fake-Restaurant", "Unangemessenes Verhalten", "Sonstiges"];
+  openSheet(`<h2>Restaurant melden</h2><p class="sub">${esc(r.name)} · Wir prüfen jede Meldung vertraulich.</p>
+    <form class="form" id="rp">
+      <div class="radios">${reasons.map((x, i) => `<label class="radio-row"><input type="radio" name="reason" value="${esc(x)}" ${i ? "" : "checked"}><span>${esc(x)}</span></label>`).join("")}</div>
+      <label>Details (optional)<textarea name="d" rows="3" placeholder="Beschreibe kurz, was passiert ist"></textarea></label>
+      <div id="rp-err"></div>
+      <button class="cta center" type="submit">Meldung senden</button>
+    </form>`, sheet => sheet.querySelector("#rp").addEventListener("submit", async e => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      try { await rpc("create_restaurant_report", { p_restaurant_id: r.restaurantID, p_reason: f.get("reason"), p_details: f.get("d") }); closeSheet(); toast("Danke, deine Meldung wurde übermittelt"); }
+      catch (x) { sheet.querySelector("#rp-err").innerHTML = `<div class="err" style="margin:0">${esc(x.message)}</div>`; }
+    }));
+}
+async function invokeFn(name, body) {
+  let s = Session.read();
+  const call = t => fetch(`${SUPABASE_URL}/functions/v1/${name}`, { method: "POST", headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${t}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let r = await call(s?.accessToken);
+  if (r.status === 401 && s?.refreshToken) { s = await refreshSession(); if (s) r = await call(s.accessToken); }
+  return r;
+}
+const CHAT_KEY = "haviko_gast_chat";
+function openChat() {
+  let history = [];
+  try { history = JSON.parse(localStorage.getItem(CHAT_KEY) || "[]"); } catch {}
+  const bubbles = () => history.map(m => `<div class="bubble ${m.role}">${esc(m.content)}</div>`).join("") || `<div class="bubble assistant">Hallo, ich bin Haviki. Frag mich zu Restaurants, Bestellungen, Reservierungen oder Haviko Punkten.</div>`;
+  openSheet(`<div class="chat-head"><h2>Haviki</h2><button type="button" class="round" data-clear aria-label="Verlauf löschen">${ic("trash")}</button></div>
+    <div class="chat" id="chat">${bubbles()}</div>
+    <form class="chat-input" id="chf"><input name="m" placeholder="Nachricht an Haviki" autocomplete="off"><button type="submit" aria-label="Senden">${ic("arrow")}</button></form>`, sheet => {
+    const box = sheet.querySelector("#chat"), f = sheet.querySelector("#chf");
+    const paint = () => { box.innerHTML = bubbles(); box.scrollTop = box.scrollHeight; };
+    paint();
+    sheet.querySelector("[data-clear]").addEventListener("click", () => { history = []; localStorage.removeItem(CHAT_KEY); paint(); });
+    f.addEventListener("submit", async e => {
+      e.preventDefault();
+      const text = f.m.value.trim(); if (!text || f.dataset.busy) return;
+      f.m.value = ""; f.dataset.busy = "1";
+      history.push({ role: "user", content: text }); paint();
+      box.insertAdjacentHTML("beforeend", '<div class="bubble assistant typing"><i></i><i></i><i></i></div>'); box.scrollTop = box.scrollHeight;
+      let reply;
+      try {
+        const r = await invokeFn("haviko-chat", { messages: history.map(m => ({ role: m.role, content: m.content })), restaurantName: null, audience: "guest" });
+        const j = await r.json().catch(() => ({}));
+        reply = r.ok ? (j.reply || "Haviki konnte nicht antworten.") : "Haviki konnte nicht antworten. Bitte versuche es später erneut.";
+      } catch { reply = "Haviki konnte nicht antworten. Bitte versuche es später erneut."; }
+      history.push({ role: "assistant", content: reply });
+      localStorage.setItem(CHAT_KEY, JSON.stringify(history.slice(-40)));
+      delete f.dataset.busy; paint();
+    });
+  });
+}
+function openDeleteAccount() {
+  openSheet(`<h2>Konto löschen</h2>
+    <p class="sub">Dein Konto und deine Kontaktdaten werden vollständig entfernt. Deine Reservierungen bleiben beim Restaurant anonymisiert erhalten.</p>
+    <label class="radio-row"><input type="checkbox" id="del-cancel"><span>Zukünftige Reservierungen ebenfalls stornieren</span></label>
+    <div id="del-err"></div>
+    <button type="button" class="cta center danger-cta" id="del-go" disabled>Konto endgültig löschen (3)</button>`, sheet => {
+    const btn = sheet.querySelector("#del-go");
+    let n = 3;
+    const t = setInterval(() => { n--; btn.textContent = n > 0 ? `Konto endgültig löschen (${n})` : "Konto endgültig löschen"; if (n <= 0) { btn.disabled = false; clearInterval(t); } }, 1000);
+    btn.addEventListener("click", async () => {
+      if (!confirm("Konto wirklich unwiderruflich löschen?")) return;
+      btn.disabled = true;
+      try {
+        const r = await invokeFn("delete-guest-account", { cancelUpcoming: sheet.querySelector("#del-cancel").checked });
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || "Das Konto konnte nicht gelöscht werden."); }
+        Session.clear(); state.overview = null; closeSheet(); location.hash = ""; render();
+      } catch (e) { sheet.querySelector("#del-err").innerHTML = `<div class="err" style="margin:0">${esc(e.message)}</div>`; btn.disabled = false; }
+    });
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1117,7 +1291,7 @@ async function checkConsent() {
   if (!Session.read()) {
     try { const legacy = JSON.parse(sessionStorage.getItem(LEGACY_SESSION_KEY) || "null"); if (legacy?.accessToken) Session.save(legacy); } catch {}
   }
-  if (!Session.read()) return renderLogin();
+  if (!Session.read()) return route()[0] === "beleg" ? render() : renderLogin();
   try { await loadOverview(); }
   catch (e) { Session.clear(); state.login.error = e.message; renderLogin(); }
 })();
