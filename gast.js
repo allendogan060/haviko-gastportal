@@ -757,6 +757,8 @@ function saveAddressInputs() {
   try { localStorage.setItem("haviko.gast.address", JSON.stringify(state.deliveryAddress)); } catch {}
 }
 
+const TQ_ACTIVE_KEY = "haviko_table_qr_active";
+
 async function stripePay(body) {
   const r = await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`, {
     method: "POST", headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body)
@@ -1159,7 +1161,7 @@ async function renderTableOrder(publicID, tableID) {
       <label class="tq-field"><span>Hinweis an die Küche (optional)</span><textarea id="tq-note" maxlength="300" rows="2" placeholder="z. B. ohne Zwiebeln"></textarea></label>
       <p class="sub" id="tq-err" style="color:#c83d4d"></p>
       <button type="button" class="cta" id="tq-send"><span>Bestellung abschicken</span><span>${money.format(total)}</span></button>
-      <p class="sub" style="text-align:center;margin-top:8px">Bezahlt wird wie gewohnt beim Personal.</p>`, sheet => {
+      <p class="sub" style="text-align:center;margin-top:8px">Bezahlen kannst du nach der Bestätigung online oder wie gewohnt beim Personal.</p>`, sheet => {
       sheet.querySelector("#tq-send").addEventListener("click", async () => {
         const btn = sheet.querySelector("#tq-send");
         btn.disabled = true; btn.firstElementChild.textContent = "Wird gesendet …";
@@ -1172,6 +1174,7 @@ async function renderTableOrder(publicID, tableID) {
           }, { auth: false });
           Object.keys(cart).forEach(k => delete cart[k]); save();
           closeSheet();
+          localStorage.setItem(TQ_ACTIVE_KEY, JSON.stringify({ id: res.id, total: res.total, route: location.hash }));
           trackOrder(res.id, res.total);
         } catch (e) {
           sheet.querySelector("#tq-err").textContent = e.message;
@@ -1181,14 +1184,27 @@ async function renderTableOrder(publicID, tableID) {
     });
   };
   const trackOrder = (orderID, total) => {
-    const paint = status => {
+    const paint = async status => {
       const s = { pending: ["hourglass", "Wartet auf Bestätigung", "Das Personal sieht deine Bestellung und bestätigt sie gleich."],
         accepted: ["check", "Bestellung angenommen", "Deine Bestellung ist in der Küche. Guten Appetit!"],
         declined: ["x", "Bestellung abgelehnt", "Bitte wende dich direkt an das Personal."] }[status] || ["hourglass", "Wird geprüft", ""];
+      let pay = null;
+      if (status === "accepted") { try { pay = await rpc("get_table_qr_order_payment", { p_order_id: orderID }, { auth: false }); } catch {} }
+      const paid = pay?.payment_status === "paid";
       app.innerHTML = `<div class="screen narrow"><div class="tq-done ${status}">
         <span class="tq-icon">${ic(s[0])}</span><h1>${s[1]}</h1><p>${s[2]}</p><b>${money.format(Number(total || 0))}</b>
+        ${paid ? `<p class="tq-paid">${ic("check")} Online bezahlt. Danke!</p>` : ""}
+        ${pay?.can_pay ? `<button type="button" class="cta" id="tq-pay"><span>Jetzt online bezahlen</span><span>${money.format(Number(total || 0))}</span></button><p class="sub" id="tq-payerr" style="color:#c83d4d"></p>` : ""}
         <button type="button" class="btn-soft" id="tq-more">${ic("plus")} Weiter bestellen</button></div></div>`;
-      app.querySelector("#tq-more").addEventListener("click", () => { clearInterval(state.pollTimer); draw(); });
+      app.querySelector("#tq-more").addEventListener("click", () => { clearInterval(state.pollTimer); localStorage.removeItem(TQ_ACTIVE_KEY); draw(); });
+      app.querySelector("#tq-pay")?.addEventListener("click", async e => {
+        const btn = e.currentTarget; btn.disabled = true; btn.firstElementChild.textContent = "Weiter zu Stripe …";
+        try {
+          const res = await stripePay({ action: "table_checkout", orderID });
+          if (!/^https:\/\/checkout\.stripe\.com\//.test(res.url || "")) throw new Error();
+          location.href = res.url;
+        } catch { btn.disabled = false; btn.firstElementChild.textContent = "Jetzt online bezahlen"; app.querySelector("#tq-payerr").textContent = "Online-Bezahlung gerade nicht möglich. Bitte beim Personal bezahlen."; }
+      });
     };
     paint("pending");
     let polls = 0;
@@ -1198,6 +1214,10 @@ async function renderTableOrder(publicID, tableID) {
       if (polls > 120) clearInterval(state.pollTimer);
     }, 5000);
   };
+  try {
+    const active = JSON.parse(localStorage.getItem(TQ_ACTIVE_KEY) || "null");
+    if (active?.id && active.route === location.hash) return trackOrder(active.id, active.total);
+  } catch {}
   draw();
 }
 
@@ -1476,6 +1496,13 @@ async function checkConsent() {
 
 (async function boot() {
   const params = new URLSearchParams(location.search);
+  const paidTable = params.get("paid_table_order");
+  if (paidTable && /^[0-9a-f-]{36}$/i.test(paidTable)) {
+    let active = null;
+    try { active = JSON.parse(localStorage.getItem(TQ_ACTIVE_KEY) || "null"); } catch {}
+    if (params.get("paid") === "1") { try { await stripePay({ action: "table_confirm", orderID: paidTable }); } catch {} }
+    history.replaceState({}, "", "/" + (active?.id === paidTable && /^#\/tisch\//.test(active.route || "") ? active.route : ""));
+  }
   const paidOrder = params.get("paid_order");
   if (paidOrder && /^[0-9a-f-]{36}$/i.test(paidOrder)) {
     history.replaceState({}, "", `/#/bestellung/${paidOrder}`);
