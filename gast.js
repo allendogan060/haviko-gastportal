@@ -686,6 +686,14 @@ function renderCheckout(error = "") {
     loadDeliveryRules(r.publicID).then((loaded) => { if (loaded?.enabled && document.getElementById("place")) renderCheckout(error); });
   }
   if (!state.deliveryAddress) { try { state.deliveryAddress = JSON.parse(localStorage.getItem("haviko.gast.address") || "null"); } catch {} }
+  state.onlinePay = state.onlinePay || {};
+  if (!(r.publicID in state.onlinePay)) {
+    state.onlinePay[r.publicID] = false;
+    rpc("restaurant_online_payment", { p_public_id: r.publicID }, { auth: false })
+      .then((ok) => { state.onlinePay[r.publicID] = ok === true; if (ok === true && document.getElementById("place")) renderCheckout(error); })
+      .catch(() => {});
+  }
+  const online = state.onlinePay[r.publicID] === true && state.payOnline !== false;
   const rules = state.deliveryRules?.[r.publicID] || { enabled: false };
   const delivery = rules.enabled && state.fulfillment === "delivery";
   const p = state.overview?.profile || {};
@@ -715,16 +723,15 @@ function renderCheckout(error = "") {
     <div class="box"><div class="field-row" style="height:54px">${ic("clock")}<span style="font-size:18px">${delivery && rules.minutes ? `ca. ${rules.minutes} Minuten` : "So schnell wie möglich"}</span></div></div>
     <div class="group-title">Zahlungsart</div>
     <div class="box">
-      <div class="pay"><span class="ic" style="background:var(--action)">${ic("cash")}</span><span class="t"><b>${delivery ? "Bei Lieferung bezahlen" : "Vor Ort bezahlen"}</b><span>${delivery ? "Bar oder Karte an der Tür" : "Bar oder Karte bei Abholung"}</span></span><span class="radio on"></span></div>
-      <div class="pay off"><span class="ic" style="background:#3a3a3c;font-weight:700;font-size:15px">Pay</span><span class="t"><b>Apple Pay</b><span>Bald verfügbar</span></span><span class="radio"></span></div>
-      <div class="pay off"><span class="ic" style="background:#8fa6e8">${ic("card")}</span><span class="t"><b>Karte</b><span>Bald verfügbar</span></span><span class="radio"></span></div>
+      ${state.onlinePay?.[r.publicID] ? `<div class="pay" data-paymode="online"><span class="ic" style="background:#635bff">${ic("card")}</span><span class="t"><b>Jetzt online bezahlen</b><span>Karte, Apple Pay oder Google Pay</span></span><span class="radio ${online ? "on" : ""}"></span></div>` : ""}
+      <div class="pay" data-paymode="later"><span class="ic" style="background:var(--action)">${ic("cash")}</span><span class="t"><b>${delivery ? "Bei Lieferung bezahlen" : "Vor Ort bezahlen"}</b><span>${delivery ? "Bar oder Karte an der Tür" : "Bar oder Karte bei Abholung"}</span></span><span class="radio ${online ? "" : "on"}"></span></div>
     </div>
     <div class="group-title">Zusammenfassung</div>
     <div class="box sum-box">
       <div class="sum-row"><span>Zwischensumme</span><span>${money.format(subtotal)}</span></div>
       ${delivery ? `<div class="sum-row"><span>Liefergebühr</span><span>${fee ? money.format(fee) : "kostenlos"}</span></div>` : ""}
       ${disc ? `<div class="sum-row"><span>Haviko Punkte</span><span class="green">−${money.format(disc)}</span></div>` : ""}
-      <div class="sum-row total"><span>${delivery ? "Zu zahlen bei Lieferung" : "Zu zahlen vor Ort"}</span><span>${money.format(total - disc)}</span></div>
+      <div class="sum-row total"><span>${online ? "Gesamt" : delivery ? "Zu zahlen bei Lieferung" : "Zu zahlen vor Ort"}</span><span>${money.format(total - disc)}</span></div>
       <div class="earn"><span class="coin">H</span>Du sammelst <b>+${Math.floor(subtotal - disc)} Punkte</b></div>
     </div>
     ${minMissing ? `<div class="err">Mindestbestellwert für Lieferung: ${money.format(rules.minimum_order)}</div>` : ""}
@@ -736,6 +743,7 @@ function renderCheckout(error = "") {
   document.getElementById("co-name").addEventListener("input", e => { state.checkoutName = e.target.value; });
   document.getElementById("co-phone").addEventListener("input", e => { state.checkoutPhone = e.target.value; });
   document.getElementById("place").addEventListener("click", placeOrder);
+  document.querySelectorAll("[data-paymode]").forEach(b => b.addEventListener("click", () => { saveAddressInputs(); state.payOnline = b.dataset.paymode === "online"; renderCheckout(); }));
   document.querySelectorAll("[data-fulfill]").forEach(b => b.addEventListener("click", () => { saveAddressInputs(); state.fulfillment = b.dataset.fulfill; renderCheckout(); }));
   ["co-street", "co-postal", "co-city"].forEach(id => document.getElementById(id)?.addEventListener("input", saveAddressInputs));
 }
@@ -747,6 +755,15 @@ function saveAddressInputs() {
     city: document.getElementById("co-city").value
   };
   try { localStorage.setItem("haviko.gast.address", JSON.stringify(state.deliveryAddress)); } catch {}
+}
+
+async function stripePay(body) {
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`, {
+    method: "POST", headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "payment_failed");
+  return data;
 }
 
 async function placeOrder() {
@@ -789,6 +806,14 @@ async function placeOrder() {
     upsertOrder(order);
     state.cart = {}; state.note = ""; state.redeem = false; state.requestID = crypto.randomUUID();
     if (disc) state.points = Math.max(0, (state.points || 0) - disc * 100);
+    if (state.onlinePay?.[r.publicID] && state.payOnline !== false) {
+      btn.firstElementChild.textContent = "Weiter zur Zahlung …";
+      try {
+        const pay = await stripePay({ action: "order_checkout", orderID: order.id, requestID });
+        if (pay.url) { location.href = pay.url; return; }
+      } catch {}
+      order.payError = true; upsertOrder(order);
+    }
     go(`/bestellung/${order.id}`);
   } catch (e) {
     renderCheckout(e.message);
@@ -814,10 +839,17 @@ function liveCard(o) {
 function renderTracking(id) {
   const o = storedOrders().find(x => x.id === id);
   if (!o) return go("/bestellungen");
+  setTimeout(() => document.getElementById("pay-now")?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    try { const pay = await stripePay({ action: "order_checkout", orderID: o.id, requestID: o.requestID }); if (pay.url) location.href = pay.url; }
+    catch { e.currentTarget.disabled = false; e.currentTarget.firstElementChild.textContent = "Gerade nicht möglich"; }
+  }), 0);
   app.innerHTML = `<div class="screen">
     <div class="sheet-head"><button type="button" class="round" data-go="/bestellungen" aria-label="Zurück">${ic("back")}</button><div><h1>Deine Bestellung</h1><p>${esc(o.restaurantName)} · ${o.fulfillment === "delivery" ? "Lieferung" : "Abholung"}</p></div></div>
     <div style="height:10px"></div>
     ${liveCard(o)}
+    ${o.paid ? `<div class="box" style="margin-top:12px"><div class="field-row" style="height:50px">${ic("check")}<span style="font-size:16px;font-weight:600;color:var(--action)">Online bezahlt</span></div></div>`
+      : o.payError && !["rejected", "cancelled", "completed"].includes(o.status) ? `<div class="box" style="margin-top:12px;padding:12px 14px"><b>Zahlung nicht abgeschlossen</b><p style="margin:4px 0 10px;color:var(--muted, #8e8e93)">Du kannst jetzt online bezahlen oder vor Ort.</p><button type="button" class="cta" id="pay-now" style="width:100%"><span>Jetzt online bezahlen</span><span>${money.format(Number(o.total || 0))}</span></button></div>` : ""}
     <div class="group-title">Bestellung</div>
     <div class="box sum-box">
       <div class="sum-row" style="color:var(--muted)"><span>${esc(o.itemsText || "")}</span></div>
@@ -1444,6 +1476,16 @@ async function checkConsent() {
 
 (async function boot() {
   const params = new URLSearchParams(location.search);
+  const paidOrder = params.get("paid_order");
+  if (paidOrder && /^[0-9a-f-]{36}$/i.test(paidOrder)) {
+    history.replaceState({}, "", `/#/bestellung/${paidOrder}`);
+    const o = storedOrders().find(x => x.id === paidOrder);
+    if (o && params.get("paid") === "1") {
+      stripePay({ action: "order_confirm", orderID: o.id, requestID: o.requestID })
+        .then(res => { o.paid = !!res.paid; o.payError = !res.paid; upsertOrder(o); if (location.hash.includes(o.id)) render(); })
+        .catch(() => {});
+    } else if (o) { o.payError = true; upsertOrder(o); }
+  }
   const order = params.get("order");
   if (order && /^[0-9a-f-]{36}$/i.test(order)) {
     history.replaceState({}, "", `/${params.get("name") ? "?name=" + encodeURIComponent(params.get("name")) : ""}#/r/${order}`);
