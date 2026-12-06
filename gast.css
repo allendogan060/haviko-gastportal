@@ -475,3 +475,11 @@ svg { display: block; }
 
 .tq-paid{display:flex;align-items:center;gap:6px;justify-content:center;color:var(--forest);font-weight:700;margin:8px 0}
 .tq-paid svg{width:18px;height:18px}
+
+/* HAVIKO ID im Gastportal */
+.hello-actions { display: flex; gap: 10px; align-items: center; }
+.round.hid-av, .avatar.hid-av { overflow: hidden; font-weight: 800; background: linear-gradient(150deg, #0a8f70, #0a5a49); color: #fff; box-shadow: 0 0 0 2px #fff, 0 4px 12px rgba(8,55,45,.18); }
+.round.hid-av img, .avatar.hid-av img { width: 100%; height: 100%; object-fit: cover; }
+.hid-no { display: inline-flex !important; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px !important; font-weight: 700; letter-spacing: .04em; color: var(--forest) !important; }
+.hid-no svg { width: 14px; height: 14px; }
+.hid-note { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 8px 6px 0; }

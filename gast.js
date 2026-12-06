@@ -41,6 +41,8 @@ const P = {
   back: '<path d="m15 18-6-6 6-6"/>',
   chev: '<path d="m9 18 6-6-6-6"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  idkey: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+  apps: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/>',
   phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/>',
   card: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h3"/>',
@@ -423,7 +425,7 @@ function renderHome() {
     ${devBanner()}
     <div class="hello">
       <div><h1>Hallo ${esc(firstName() || "du")}</h1><p>Entdecke Restaurants in deiner Nähe.</p></div>
-      <button type="button" class="round" data-bell aria-label="Mitteilungen">${ic("bell")}</button>
+      <div class="hello-actions"><button type="button" class="round" data-bell aria-label="Mitteilungen">${ic("bell")}</button><button type="button" class="round hid-av" data-go="/profil" aria-label="HAVIKO ID und Profil">${hidAvatar()}</button></div>
     </div>
     <div class="segment">
       <button type="button" class="${state.mode === "order" ? "on" : ""}" data-mode="order">${ic("bag")} Bestellen</button>
@@ -999,11 +1001,14 @@ function renderProfile() {
   app.innerHTML = `<div class="screen">
     <div class="titlebar"><h1>Profil</h1><div class="actions"><button type="button" class="round" data-bell aria-label="Mitteilungen">${ic("bell")}</button></div></div>
     ${devBanner()}
-    <div class="group-title">Konto</div>
+    <div class="group-title">HAVIKO ID</div>
     <div class="list">
-      <div class="acct" data-edit><span class="avatar">${esc(initials)}</span><span class="t"><b>${esc(name)}</b><span>${esc(o.email)}</span></span>${ic("chev", "chev")}</div>
+      <div class="acct" data-edit><span class="avatar hid-av">${state.hid ? hidAvatar() : esc(initials)}</span><span class="t"><b>${esc(name)}</b><span>${esc(o.email)}</span>${state.hid?.haviko_id ? `<span class="hid-no">${ic("idkey")}${esc(state.hid.haviko_id)}</span>` : ""}</span>${ic("chev", "chev")}</div>
+      <a class="row" href="${HV_ID_URL}">${ic("idkey")}<span class="t">HAVIKO ID verwalten</span>${ic("chev", "chev")}</a>
+      <a class="row" href="${HV_ID_URL}#apps">${ic("apps")}<span class="t">Verbundene Apps</span>${ic("chev", "chev")}</a>
       <a class="row" href="https://id.haviko.de/?from=business">${ic("store")}<span class="t">Mein Restaurant</span>${ic("chev", "chev")}</a>
     </div>
+    <p class="hid-note">Dein Gastkonto ist deine HAVIKO ID. Damit meldest du dich auch im Website Builder, bei Domains und in allen weiteren Haviko-Apps an.</p>
     <div class="group-title">Meine Aktivitäten</div>
     <div class="list">
       ${row("file", "Digitale Belege", "data-receipts")}
@@ -1032,7 +1037,7 @@ function renderProfile() {
   app.querySelector("[data-myreviews]").addEventListener("click", openMyReviews);
   app.querySelector("[data-chat]").addEventListener("click", openChat);
   app.querySelector("[data-delete]").addEventListener("click", openDeleteAccount);
-  app.querySelector("[data-logout]").addEventListener("click", () => { Session.clear(); state.overview = null; state.login = { stage: "email", intent: "login", email: "", error: "", busy: false }; location.hash = ""; render(); });
+  app.querySelector("[data-logout]").addEventListener("click", () => { Session.clear(); state.overview = null; state.hid = null; state.login = { stage: "email", intent: "login", email: "", error: "", busy: false }; location.hash = ""; render(); });
 }
 function openProfileEditor() {
   const p = state.overview.profile || {};
@@ -1460,6 +1465,7 @@ function renderLogin() {
       if (!r.ok || !j.access_token) throw new Error("Der Code ist ungültig oder abgelaufen. Bitte fordere einen neuen an.");
       Session.save({ accessToken: j.access_token, refreshToken: j.refresh_token });
       rpc("touch_haviko_app", { p_app: "gastportal" }).catch(() => {});
+      notifyHavikoSignIn(j.access_token);
       if (L.intent === "register") return set({ busy: false, stage: "details" });
       await loadOverview();
     } catch (e) { set({ busy: false, error: e.message }); }
@@ -1493,6 +1499,39 @@ async function loadOverview() {
   state.points = state.overview.havikoPoints ?? null;
   checkConsent();
   render();
+  loadHavikoID();
+}
+// Das Gastkonto ist die HAVIKO ID: Nummer, Profilbild und genutzte Apps kommen aus der HAVIKO ID.
+async function loadHavikoID() {
+  try {
+    state.hid = await rpc("my_haviko_id");
+    if (!sessionStorage.getItem("hv-touch-gastportal")) { sessionStorage.setItem("hv-touch-gastportal", "1"); rpc("touch_haviko_app", { p_app: "gastportal" }).catch(() => {}); }
+    const name = state.overview?.profile?.displayName || state.overview?.name;
+    // Beim Anlegen setzt der Server den Teil vor dem @ als Namen: der gilt als "kein Name".
+    const local = String(state.hid?.email || "").split("@")[0].toLowerCase();
+    const current = String(state.hid?.display_name || "").trim();
+    if (state.hid && name && (!current || current.toLowerCase() === local)) {
+      rpc("update_my_haviko_profile", { p_display_name: name, p_avatar_url: state.hid.avatar_url || null })
+        .then(() => { state.hid.display_name = name; }).catch(() => {});
+    }
+    const [page] = route();
+    if (!page || page === "profil") render();
+  } catch { state.hid = null; }
+}
+const HV_ID_URL = "https://id.haviko.de/";
+/* Sicherheitsmail "Neue Anmeldung" (nur direkt nach dem Code, nur an die eigene Adresse) */
+function notifyHavikoSignIn(token) {
+  fetch(`${SUPABASE_URL}/functions/v1/haviko-id-notify`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ event: "new_sign_in", app: "gastportal", client: "web" })
+  }).catch(() => {});
+}
+function hidAvatar(size = "") {
+  const name = state.hid?.display_name || state.overview?.profile?.displayName || state.overview?.name || "Gast";
+  const ini = name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "G";
+  const url = state.hid?.avatar_url;
+  return url && /^https:\/\//.test(url) ? `<img src="${esc(url)}" alt="">` : esc(ini);
 }
 async function checkConsent() {
   try {
