@@ -95,7 +95,7 @@ function toast(text) {
 // ---------------------------------------------------------------------------
 // Session und Server
 // ---------------------------------------------------------------------------
-// HAVIKO ID: dieselbe Anmeldung wie account.haviko.de, haviko.de und der Website Builder (Cookie auf .haviko.de)
+// HAVIKO ID: dieselbe Anmeldung wie id.haviko.de, haviko.de und der Website Builder (Cookie auf .haviko.de)
 const ID_COOKIE = "haviko_id_session";
 const idCookieDomain = () => (location.hostname.endsWith("haviko.de") ? "; Domain=.haviko.de" : "");
 function readIdCookie() {
@@ -1002,7 +1002,7 @@ function renderProfile() {
     <div class="group-title">Konto</div>
     <div class="list">
       <div class="acct" data-edit><span class="avatar">${esc(initials)}</span><span class="t"><b>${esc(name)}</b><span>${esc(o.email)}</span></span>${ic("chev", "chev")}</div>
-      <a class="row" href="https://account.haviko.de/?from=business">${ic("store")}<span class="t">Mein Restaurant</span>${ic("chev", "chev")}</a>
+      <a class="row" href="https://id.haviko.de/?from=business">${ic("store")}<span class="t">Mein Restaurant</span>${ic("chev", "chev")}</a>
     </div>
     <div class="group-title">Meine Aktivitäten</div>
     <div class="list">
@@ -1543,7 +1543,7 @@ async function checkConsent() {
   if (!Session.read()) {
     try { const legacy = JSON.parse(sessionStorage.getItem(LEGACY_SESSION_KEY) || "null"); if (legacy?.accessToken) Session.save(legacy); } catch {}
   }
-  // Anmeldung mit HAVIKO ID von account.haviko.de oder haviko.de übernehmen
+  // Anmeldung mit HAVIKO ID von id.haviko.de oder haviko.de übernehmen
   if (!Session.read()) { const shared = readIdCookie(); if (shared) Session.save(shared); }
   if (!Session.read()) return ["beleg", "tisch"].includes(route()[0]) ? render() : renderLogin();
   try { await loadOverview(); rpc("touch_haviko_app", { p_app: "gastportal" }).catch(() => {}); }
