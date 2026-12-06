@@ -2692,16 +2692,19 @@
     const nameParts = fullName.split(" ");
     const newBookingURL = new URL("https://reservierung.haviko.de/");
     newBookingURL.searchParams.set("r", restaurant.publicID || "");
-    newBookingURL.searchParams.set("guestLocked", "1");
-    newBookingURL.searchParams.set("firstName", nameParts[0] || "");
-    newBookingURL.searchParams.set("lastName", nameParts.slice(1).join(" "));
-    newBookingURL.searchParams.set("email", state.overview.email || "");
-    newBookingURL.searchParams.set("phone", profile.phone || "");
-    newBookingURL.searchParams.set("street", profile.street || "");
-    newBookingURL.searchParams.set("houseNumber", profile.houseNumber || "");
-    newBookingURL.searchParams.set("postalCode", profile.postalCode || "");
-    newBookingURL.searchParams.set("city", profile.city || "");
-    if (profile.dietaryNotes) newBookingURL.searchParams.set("notes", profile.dietaryNotes);
+    // Profildaten nur im URL-Anker übergeben, nie im Query-String (A-14).
+    let prefillBinary = "";
+    new TextEncoder().encode(JSON.stringify({
+      firstName: nameParts[0] || "",
+      lastName: nameParts.slice(1).join(" "),
+      email: state.overview.email || "",
+      phone: profile.phone || "",
+      street: profile.street || "",
+      houseNumber: profile.houseNumber || "",
+      postalCode: profile.postalCode || "",
+      city: profile.city || "",
+    })).forEach((byte) => { prefillBinary += String.fromCharCode(byte); });
+    newBookingURL.hash = "guest=" + btoa(prefillBinary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
     const restaurantProfileBlock = restaurant.allowsProfileEditing ? `
       <div class="receipt-meta"><strong>Deine Daten bei ${escapeHTML(restaurant.name || "diesem Restaurant")}</strong></div>

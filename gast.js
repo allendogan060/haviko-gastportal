@@ -255,16 +255,23 @@ function matchesCategory(r) {
   const hay = `${r.name} ${r.info?.restaurantType || ""}`.toLowerCase();
   return entry[2].some(k => hay.includes(k));
 }
+// Profildaten nur im URL-Anker übergeben, nie im Query-String (A-14).
+function guestPrefillHash(fields) {
+  let binary = "";
+  new TextEncoder().encode(JSON.stringify(fields)).forEach((byte) => { binary += String.fromCharCode(byte); });
+  return "guest=" + btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
 function reservationURL(r) {
   const url = new URL("https://reservierung.haviko.de/");
   url.searchParams.set("r", r.publicID);
   const p = state.overview?.profile || {};
   const name = (p.displayName || state.overview?.name || "").trim().split(" ");
-  url.searchParams.set("guestLocked", "1");
-  url.searchParams.set("firstName", name[0] || "");
-  url.searchParams.set("lastName", name.slice(1).join(" "));
-  url.searchParams.set("email", state.overview?.email || "");
-  if (p.phone) url.searchParams.set("phone", p.phone);
+  url.hash = guestPrefillHash({
+    firstName: name[0] || "",
+    lastName: name.slice(1).join(" "),
+    email: state.overview?.email || "",
+    phone: p.phone || "",
+  });
   return url.toString();
 }
 
