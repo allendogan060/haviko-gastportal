@@ -1002,7 +1002,7 @@ function renderProfile() {
     <div class="group-title">Konto</div>
     <div class="list">
       <div class="acct" data-edit><span class="avatar">${esc(initials)}</span><span class="t"><b>${esc(name)}</b><span>${esc(o.email)}</span></span>${ic("chev", "chev")}</div>
-      <a class="row" href="https://login.haviko.de/">${ic("store")}<span class="t">Mein Restaurant</span>${ic("chev", "chev")}</a>
+      <a class="row" href="https://account.haviko.de/?from=business">${ic("store")}<span class="t">Mein Restaurant</span>${ic("chev", "chev")}</a>
     </div>
     <div class="group-title">Meine Aktivitäten</div>
     <div class="list">
