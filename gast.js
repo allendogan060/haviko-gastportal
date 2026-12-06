@@ -95,13 +95,28 @@ function toast(text) {
 // ---------------------------------------------------------------------------
 // Session und Server
 // ---------------------------------------------------------------------------
+// HAVIKO ID: dieselbe Anmeldung wie account.haviko.de, haviko.de und der Website Builder (Cookie auf .haviko.de)
+const ID_COOKIE = "haviko_id_session";
+const idCookieDomain = () => (location.hostname.endsWith("haviko.de") ? "; Domain=.haviko.de" : "");
+function readIdCookie() {
+  const hit = document.cookie.split(";").map((v) => v.trim()).find((v) => v.startsWith(ID_COOKIE + "="));
+  try { const j = hit ? JSON.parse(decodeURIComponent(hit.slice(ID_COOKIE.length + 1))) : null; return j?.refresh_token ? { accessToken: j.access_token, refreshToken: j.refresh_token } : null; } catch { return null; }
+}
 const Session = {
   read() { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; } },
   save(s) {
     localStorage.setItem(SESSION_KEY, JSON.stringify(s));
     try { sessionStorage.setItem(LEGACY_SESSION_KEY, JSON.stringify({ accessToken: s.accessToken, refreshToken: s.refreshToken })); } catch {}
+    try {
+      const shared = { access_token: s.accessToken, refresh_token: s.refreshToken, expires_at: Math.floor(Date.now() / 1000) + 3300, token_type: "bearer" };
+      document.cookie = `${ID_COOKIE}=${encodeURIComponent(JSON.stringify(shared))}; Max-Age=2592000; Path=/${idCookieDomain()}; Secure; SameSite=Lax`;
+    } catch {}
   },
-  clear() { localStorage.removeItem(SESSION_KEY); try { sessionStorage.removeItem(LEGACY_SESSION_KEY); } catch {} }
+  clear() {
+    localStorage.removeItem(SESSION_KEY);
+    try { sessionStorage.removeItem(LEGACY_SESSION_KEY); } catch {}
+    document.cookie = `${ID_COOKIE}=; Max-Age=0; Path=/${idCookieDomain()}; Secure; SameSite=Lax`;
+  }
 };
 
 async function refreshSession() {
@@ -1391,7 +1406,7 @@ function renderLogin() {
   const L = state.login;
   let body = "";
   if (L.stage === "email") {
-    body = `<div><h2>${L.intent === "login" ? "Anmelden" : "Registrieren"}</h2><p>${L.intent === "login" ? "Melde dich mit deiner E-Mail-Adresse an, um zu bestellen, zu reservieren und Punkte zu sammeln." : "Lege ein neues Gastportal-Konto mit deiner E-Mail-Adresse an."}</p></div>
+    body = `<div><h2>${L.intent === "login" ? "Mit HAVIKO ID anmelden" : "HAVIKO ID erstellen"}</h2><p>${L.intent === "login" ? "Melde dich mit deiner E-Mail-Adresse an, um zu bestellen, zu reservieren und Punkte zu sammeln. Dieselbe HAVIKO ID gilt auch für Websites und alle Haviko-Dienste." : "Erstelle deine kostenlose HAVIKO ID mit deiner E-Mail-Adresse. Damit nutzt du das Gastportal und alle weiteren Haviko-Dienste."}</p></div>
       <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="du@beispiel.de" value="${esc(L.email)}">
       <button type="button" class="btn-white" id="next" ${L.busy ? "disabled" : ""}>${L.busy ? "Bitte warten …" : "Weiter"} ${ic("arrow")}</button>
       <div class="or">oder</div>
@@ -1444,6 +1459,7 @@ function renderLogin() {
       const j = await r.json();
       if (!r.ok || !j.access_token) throw new Error("Der Code ist ungültig oder abgelaufen. Bitte fordere einen neuen an.");
       Session.save({ accessToken: j.access_token, refreshToken: j.refresh_token });
+      rpc("touch_haviko_app", { p_app: "gastportal" }).catch(() => {});
       if (L.intent === "register") return set({ busy: false, stage: "details" });
       await loadOverview();
     } catch (e) { set({ busy: false, error: e.message }); }
@@ -1527,7 +1543,9 @@ async function checkConsent() {
   if (!Session.read()) {
     try { const legacy = JSON.parse(sessionStorage.getItem(LEGACY_SESSION_KEY) || "null"); if (legacy?.accessToken) Session.save(legacy); } catch {}
   }
+  // Anmeldung mit HAVIKO ID von account.haviko.de oder haviko.de übernehmen
+  if (!Session.read()) { const shared = readIdCookie(); if (shared) Session.save(shared); }
   if (!Session.read()) return ["beleg", "tisch"].includes(route()[0]) ? render() : renderLogin();
-  try { await loadOverview(); }
+  try { await loadOverview(); rpc("touch_haviko_app", { p_app: "gastportal" }).catch(() => {}); }
   catch (e) { Session.clear(); state.login.error = e.message; renderLogin(); }
 })();
