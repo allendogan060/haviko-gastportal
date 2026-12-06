@@ -2298,8 +2298,53 @@ var qrcode = function() {
 
 // Haviko: kleine Brücke im Stil von QRCode.toDataURL(text, { margin, width, color }),
 // damit die Seiten keinen externen CDN-Server mehr brauchen.
+function havikoQRMatrix(text) {
+  const qr = qrcode(0, "M");
+  qr.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+  qr.addData(String(text), "Byte");
+  qr.make();
+  return qr;
+}
+
+function havikoQRDrawCanvas(canvas, text, options = {}) {
+  const qr = havikoQRMatrix(text);
+  const count = qr.getModuleCount();
+  const margin = Number(options.margin ?? 1);
+  const size = count + margin * 2;
+  const width = Number(options.width || size * 8);
+  const scale = Math.max(1, Math.floor(width / size));
+  canvas.width = size * scale;
+  canvas.height = size * scale;
+  const context = canvas.getContext("2d");
+  context.fillStyle = options.color?.light || "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = options.color?.dark || "#000000";
+  for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) {
+    if (qr.isDark(r, c)) context.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+  }
+  return canvas;
+}
+
 window.QRCode = {
+  // Gleiche Aufrufform wie die npm-Bibliothek "qrcode": toCanvas(canvas, text, options, callback)
+  toCanvas(canvas, text, options = {}, callback) {
+    try {
+      havikoQRDrawCanvas(canvas, text, options);
+      if (typeof callback === "function") callback(null, canvas);
+      return Promise.resolve(canvas);
+    } catch (error) {
+      if (typeof callback === "function") callback(error);
+      return Promise.reject(error);
+    }
+  },
   toDataURL(text, options = {}) {
+    if (options.type === "image/png") {
+      try {
+        return Promise.resolve(havikoQRDrawCanvas(document.createElement("canvas"), text, options).toDataURL("image/png"));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
     const qr = qrcode(0, "M");
     qr.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
     qr.addData(String(text), "Byte");

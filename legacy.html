@@ -14,8 +14,8 @@
   <title>Gastportal - Haviko</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js"></script>
-  <script src="https://unpkg.com/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+  <script src="./assets/qrcode.js?v=2"></script>
+  <script src="https://unpkg.com/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
   <style>
     :root {
       --forest: #075f4e;
@@ -959,7 +959,7 @@
         <div class="receipt-total"><span>Gesamt</span><span>${money.format(Number(receipt.grossAmount || 0))}</span></div>
         ${receiptFiscalDetailsHTML(receipt)}
         <div class="receipt-actions"><button type="button" id="receipt-download">Kassenbeleg herunterladen</button>${tip}</div>`;
-      if (receipt.qrCodeData && $("receipt-fiscal-qr")) {
+      if (receipt.qrCodeData && $("receipt-fiscal-qr") && window.QRCode?.toCanvas) {
         QRCode.toCanvas($("receipt-fiscal-qr"), receipt.qrCodeData, { width: 180, margin: 1, color: { dark: "#14211d", light: "#ffffff" } }, () => {});
       }
       $("receipt-download").addEventListener("click", () => downloadReceiptPDF(receipt, items));
@@ -1072,7 +1072,7 @@
 
       if (receipt.qrCodeData) {
         try {
-          const qrDataURL = await QRCode.toDataURL(receipt.qrCodeData, { width: 300, margin: 1 });
+          const qrDataURL = await QRCode.toDataURL(receipt.qrCodeData, { width: 300, margin: 1, type: "image/png" });
           doc.addImage(qrDataURL, "PNG", pageWidth - margin - 32, y - tseFields.length * 5 - 6, 32, 32);
         } catch (_) { /* QR-Erzeugung fehlgeschlagen - Rechnung trotzdem ohne QR-Code erstellen */ }
       }
