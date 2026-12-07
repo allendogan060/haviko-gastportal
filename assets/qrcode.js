@@ -2300,7 +2300,7 @@ var qrcode = function() {
 // damit die Seiten keinen externen CDN-Server mehr brauchen.
 function havikoQRMatrix(text) {
   const qr = qrcode(0, "M");
-  qr.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"]; // global: addData nutzt qrcode.stringToBytes
   qr.addData(String(text), "Byte");
   qr.make();
   return qr;
@@ -2346,7 +2346,7 @@ window.QRCode = {
       }
     }
     const qr = qrcode(0, "M");
-    qr.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"]; // global: addData nutzt qrcode.stringToBytes
     qr.addData(String(text), "Byte");
     qr.make();
     const count = qr.getModuleCount();
