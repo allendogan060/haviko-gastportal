@@ -86,12 +86,12 @@ function ic(name, cls = "") {
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-function toast(text) {
+function toast(text, duration = 2600) {
   const el = document.createElement("div");
   el.className = "toast";
   el.textContent = text;
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 2600);
+  setTimeout(() => el.remove(), duration);
 }
 
 // ---------------------------------------------------------------------------
@@ -403,9 +403,21 @@ function render() {
   }
 }
 
+// Hinweisbanner nur, wenn er serverseitig eingeschaltet ist (get_system_status.development_banner_enabled).
+const devBannerStatus = { enabled: false, message: "" };
 function devBanner() {
-  if (localStorage.getItem(BANNER_KEY)) return "";
-  return `<div class="dev-banner"><span>haviko. ist aktuell noch in der Entwicklung.</span><button type="button" data-close-banner aria-label="Ausblenden">${ic("x")}</button></div>`;
+  if (!devBannerStatus.enabled || localStorage.getItem(BANNER_KEY)) return "";
+  return `<div class="dev-banner"><span>${esc(devBannerStatus.message)}</span><button type="button" data-close-banner aria-label="Ausblenden">${ic("x")}</button></div>`;
+}
+function loadDevBannerStatus() {
+  if (localStorage.getItem(BANNER_KEY)) return;
+  rpc("get_system_status", {}, { auth: false }).then(status => {
+    if (!status?.development_banner_enabled) return;
+    devBannerStatus.enabled = true;
+    devBannerStatus.message = status.development_banner_message || "haviko. ist aktuell noch in der Entwicklung.";
+    const page = route()[0] || "";
+    if (state.overview && ["", "bestellungen", "wallet", "profil"].includes(page) && !app.querySelector(".dev-banner")) render();
+  }).catch(() => {});
 }
 function tabbar(active) {
   const t = (key, icon, label) => `<button type="button" class="${active === key ? "on" : ""}" data-go="${key === "home" ? "/" : "/" + key}" aria-label="${label}">${ic(icon)}<span class="tl">${label}</span></button>`;
@@ -460,10 +472,6 @@ function renderHome() {
       <button type="button" class="${state.mode === "order" ? "on" : ""}" data-mode="order">${ic("bag")} Bestellen</button>
       <button type="button" class="${state.mode === "reserve" ? "on" : ""}" data-mode="reserve">${ic("calendar")} Reservieren</button>
     </div>
-    ${state.mode === "order" ? `<div class="method">
-      <button type="button" disabled title="Bald verfügbar">${ic("bike")} Lieferung</button>
-      <button type="button" class="on">${ic("bag")} Abholung</button>
-    </div>` : ""}
     <label class="searchbox">${ic("search")}<input id="home-search" type="search" placeholder="Du suchst nach Pasta" value="${esc(state.query)}" autocomplete="off"></label>
     <div class="cats">${CATEGORIES.map(([name, icon]) => `<button type="button" class="cat ${state.category === name ? "on" : ""}" data-cat="${name}">${ic(icon)}<span>${name}</span></button>`).join("")}</div>
     <div class="sec-head"><h2>In deiner Nähe</h2></div>
@@ -769,7 +777,7 @@ function renderCheckout(error = "") {
     <div class="box"><div class="field-row" style="height:54px">${ic("clock")}<span style="font-size:18px">${delivery && rules.minutes ? `ca. ${rules.minutes} Minuten` : "So schnell wie möglich"}</span></div></div>
     <div class="group-title">Zahlungsart</div>
     <div class="box">
-      ${state.onlinePay?.[r.publicID] ? `<div class="pay" data-paymode="online"><span class="ic" style="background:#635bff">${ic("card")}</span><span class="t"><b>Jetzt online bezahlen</b><span>Karte, Apple Pay oder Google Pay</span></span><span class="radio ${online ? "on" : ""}"></span></div>` : ""}
+      ${state.onlinePay?.[r.publicID] ? `<div class="pay" data-paymode="online"><span class="ic" style="background:#0a8f70">${ic("card")}</span><span class="t"><b>Jetzt online bezahlen</b><span>Karte, Apple Pay oder Google Pay</span></span><span class="radio ${online ? "on" : ""}"></span></div>` : ""}
       <div class="pay" data-paymode="later"><span class="ic" style="background:var(--action)">${ic("cash")}</span><span class="t"><b>${delivery ? "Bei Lieferung bezahlen" : "Vor Ort bezahlen"}</b><span>${delivery ? "Bar oder Karte an der Tür" : "Bar oder Karte bei Abholung"}</span></span><span class="radio ${online ? "" : "on"}"></span></div>
     </div>
     <div class="group-title">Zusammenfassung</div>
@@ -784,7 +792,7 @@ function renderCheckout(error = "") {
     ${error ? `<div class="err">${esc(error)}</div>` : ""}
   </div>
   <div class="bottom-cta"><button type="button" class="cta" id="place" ${minMissing ? "disabled" : ""}><span>Zahlungspflichtig bestellen</span><span>${money.format(total - disc)}</span></button>
-    <p class="fine">Mit der Bestellung akzeptierst du die AGB und Datenschutzhinweise.</p></div>`;
+    <p class="fine">Mit der Bestellung akzeptierst du die <a href="https://haviko.de/nutzungsbedingungen/" target="_blank" rel="noopener">Nutzungsbedingungen</a> und die <a href="https://haviko.de/datenschutz/" target="_blank" rel="noopener">Datenschutzhinweise</a>.</p></div>`;
   bindCommon();
   document.getElementById("co-name").addEventListener("input", e => { state.checkoutName = e.target.value; });
   document.getElementById("co-phone").addEventListener("input", e => { state.checkoutPhone = e.target.value; });
@@ -888,15 +896,34 @@ function renderTracking(id) {
   const o = storedOrders().find(x => x.id === id);
   if (!o) return go("/bestellungen");
   setTimeout(() => document.getElementById("pay-now")?.addEventListener("click", async (e) => {
-    e.currentTarget.disabled = true;
-    try { const pay = await stripePay({ action: "order_checkout", orderID: o.id, requestID: o.requestID }); if (pay.url) location.href = pay.url; }
-    catch { e.currentTarget.disabled = false; e.currentTarget.firstElementChild.textContent = "Gerade nicht möglich"; }
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const pay = await stripePay({ action: "order_checkout", orderID: o.id, requestID: o.requestID });
+      if (!pay.url) throw new Error();
+      location.href = pay.url;
+    } catch {
+      btn.disabled = false;
+      toast("Online-Bezahlung ist gerade nicht möglich. Du kannst vor Ort bezahlen.", 4500);
+    }
+  }), 0);
+  setTimeout(() => document.getElementById("pay-check")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const res = await stripePay({ action: "order_confirm", orderID: o.id, requestID: o.requestID });
+      o.paid = !!res.paid; o.payError = !res.paid; o.payCheck = false; upsertOrder(o); renderTracking(id);
+    } catch {
+      btn.disabled = false;
+      toast("Die Zahlung ist noch nicht bestätigt. Versuch es gleich noch einmal.", 4500);
+    }
   }), 0);
   app.innerHTML = `<div class="screen">
     <div class="sheet-head"><button type="button" class="round" data-go="/bestellungen" aria-label="Zurück">${ic("back")}</button><div><h1>Deine Bestellung</h1><p>${esc(o.restaurantName)} · ${o.fulfillment === "delivery" ? "Lieferung" : "Abholung"}</p></div></div>
     <div style="height:10px"></div>
     ${liveCard(o)}
     ${o.paid ? `<div class="box" style="margin-top:12px"><div class="field-row" style="height:50px">${ic("check")}<span style="font-size:16px;font-weight:600;color:var(--action)">Online bezahlt</span></div></div>`
+      : o.payCheck && !["rejected", "cancelled"].includes(o.status) ? `<div class="box" style="margin-top:12px;padding:12px 14px"><b>Zahlung wird geprüft</b><p style="margin:4px 0 10px;color:var(--muted, #8e8e93)">Wir konnten deine Zahlung noch nicht bestätigen. Prüfe es gleich noch einmal.</p><button type="button" class="btn-soft" id="pay-check" style="width:100%">${ic("check")} Zahlung prüfen</button></div>`
       : o.payError && !["rejected", "cancelled", "completed"].includes(o.status) ? `<div class="box" style="margin-top:12px;padding:12px 14px"><b>Zahlung nicht abgeschlossen</b><p style="margin:4px 0 10px;color:var(--muted, #8e8e93)">Du kannst jetzt online bezahlen oder vor Ort.</p><button type="button" class="cta" id="pay-now" style="width:100%"><span>Jetzt online bezahlen</span><span>${money.format(Number(o.total || 0))}</span></button></div>` : ""}
     <div class="group-title">Bestellung</div>
     <div class="box sum-box">
@@ -996,8 +1023,7 @@ async function renderWallet() {
     <div class="group-title">Zahlungsarten</div>
     <div class="box">
       <div class="pay"><span class="ic" style="background:var(--action)">${ic("cash")}</span><span class="t"><b>Vor Ort bezahlen</b><span>Bar oder Karte im Restaurant</span></span><span class="tag">Standard</span></div>
-      <div class="pay"><span class="ic" style="background:#3a3a3c;font-weight:700;font-size:15px">Pay</span><span class="t"><b>Apple Pay</b><span>Mit Face ID bezahlen</span></span><span class="tag soon">Bald verfügbar</span></div>
-      <div class="pay"><span class="ic" style="background:#5f7fe0">${ic("card")}</span><span class="t"><b>Kredit- oder Debitkarte</b><span>Visa, Mastercard, Amex</span></span><span class="tag soon">Bald verfügbar</span></div>
+      <div class="pay"><span class="ic" style="background:#0a8f70">${ic("card")}</span><span class="t"><b>Online bezahlen</b><span>Karte, Apple Pay oder Google Pay an der Kasse, wenn das Restaurant es anbietet</span></span></div>
     </div>
     <div class="sec-head" style="padding-top:22px"><h2 style="font-family:var(--rounded);font-size:21px;color:var(--forest)">Stempelkarten</h2></div>
     ${stamps || `<div class="empty"><b>Noch keine Stempelkarten</b>Sammle Stempel bei jedem Besuch in einem haviko.-Restaurant.</div>`}
@@ -1051,6 +1077,7 @@ function renderProfile() {
       ${row("info", "Über die App", "data-about")}
       <a class="row" href="https://support.haviko.de/" target="_blank" rel="noopener">${ic("help")}<span class="t">Hilfe</span>${ic("chev", "chev")}</a>
       <a class="row" href="https://haviko.de/datenschutz/" target="_blank" rel="noopener">${ic("file")}<span class="t">Datenschutz</span>${ic("chev", "chev")}</a>
+      <a class="row" href="https://haviko.de/nutzungsbedingungen/" target="_blank" rel="noopener">${ic("file")}<span class="t">Nutzungsbedingungen</span>${ic("chev", "chev")}</a>
       <a class="row" href="https://haviko.de/impressum/" target="_blank" rel="noopener">${ic("info")}<span class="t">Impressum</span>${ic("chev", "chev")}</a>
     </div>
     <div class="group-title">Sitzung</div>
@@ -1463,7 +1490,7 @@ function renderLogin() {
   app.innerHTML = `<div class="login">
     <div class="login-brand"><span class="cap"></span>${ic("qr")}<div class="wm"><b>haviko.</b><span>Gastportal</span></div><div class="welcome">Willkommen</div></div>
     <div class="login-card">${body}${L.error ? `<div class="login-err">${ic("alert")}${esc(L.error)}</div>` : ""}</div>
-    <div class="legal-links"><a href="https://haviko.de/datenschutz/">Datenschutz</a><a href="https://haviko.de/impressum/">Impressum</a><a href="https://support.haviko.de/">Hilfe</a></div>
+    <div class="legal-links"><a href="https://haviko.de/nutzungsbedingungen/">Nutzungsbedingungen</a><a href="https://haviko.de/datenschutz/">Datenschutz</a><a href="https://haviko.de/impressum/">Impressum</a><a href="https://support.haviko.de/">Hilfe</a></div>
   </div>`;
   const set = patch => { Object.assign(state.login, patch); renderLogin(); };
   const email = () => (document.getElementById("email")?.value || L.email).trim().toLowerCase();
@@ -1579,12 +1606,16 @@ async function checkConsent() {
 }
 
 (async function boot() {
+  loadDevBannerStatus();
   const params = new URLSearchParams(location.search);
   const paidTable = params.get("paid_table_order");
   if (paidTable && /^[0-9a-f-]{36}$/i.test(paidTable)) {
     let active = null;
     try { active = JSON.parse(localStorage.getItem(TQ_ACTIVE_KEY) || "null"); } catch {}
-    if (params.get("paid") === "1") { try { await stripePay({ action: "table_confirm", orderID: paidTable }); } catch {} }
+    if (params.get("paid") === "1") {
+      try { await stripePay({ action: "table_confirm", orderID: paidTable }); }
+      catch { setTimeout(() => toast("Deine Zahlung ist noch nicht bestätigt. Bitte gib dem Personal kurz Bescheid.", 6000), 400); }
+    }
     history.replaceState({}, "", "/" + (active?.id === paidTable && /^#\/tisch\//.test(active.route || "") ? active.route : ""));
   }
   const paidOrder = params.get("paid_order");
@@ -1593,8 +1624,8 @@ async function checkConsent() {
     const o = storedOrders().find(x => x.id === paidOrder);
     if (o && params.get("paid") === "1") {
       stripePay({ action: "order_confirm", orderID: o.id, requestID: o.requestID })
-        .then(res => { o.paid = !!res.paid; o.payError = !res.paid; upsertOrder(o); if (location.hash.includes(o.id)) render(); })
-        .catch(() => {});
+        .then(res => { o.paid = !!res.paid; o.payError = !res.paid; o.payCheck = false; upsertOrder(o); if (location.hash.includes(o.id)) render(); })
+        .catch(() => { o.payCheck = true; upsertOrder(o); if (location.hash.includes(o.id)) render(); });
     } else if (o) { o.payError = true; upsertOrder(o); }
   }
   const order = params.get("order");

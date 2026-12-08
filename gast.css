@@ -231,6 +231,7 @@ svg { display: block; }
 .cta:disabled { opacity: .5; cursor: default; }
 .cta.center { justify-content: center; }
 .fine { margin: 8px 0 0; text-align: center; color: var(--muted); font-size: 12px; }
+.fine a { color: inherit; text-decoration: underline; }
 .field-row { display: flex; align-items: center; gap: 14px; padding: 0 14px; }
 .field-row { position: relative; }
 .field-row + .field-row::before { content: ""; position: absolute; top: 0; left: 50px; right: 0; border-top: 1px solid #e3e7e6; }
