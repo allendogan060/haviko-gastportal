@@ -102,7 +102,19 @@ const ID_COOKIE = "haviko_id_session";
 const idCookieDomain = () => (location.hostname.endsWith("haviko.de") ? "; Domain=.haviko.de" : "");
 function readIdCookie() {
   const hit = document.cookie.split(";").map((v) => v.trim()).find((v) => v.startsWith(ID_COOKIE + "="));
-  try { const j = hit ? JSON.parse(decodeURIComponent(hit.slice(ID_COOKIE.length + 1))) : null; return j?.refresh_token ? { accessToken: j.access_token, refreshToken: j.refresh_token } : null; } catch { return null; }
+  try { const j = hit ? JSON.parse(decodeURIComponent(hit.slice(ID_COOKIE.length + 1))) : null; return j?.access_token || j?.refresh_token ? { accessToken: j.access_token, refreshToken: j.refresh_token || null } : null; } catch { return null; }
+}
+// Sitzungsdienst auf id.haviko.de (08.12.2026): erneuert serverseitig und hält den Refresh-Token in einem Cookie, das
+// Skripte nicht lesen können (HttpOnly). Einfache Anfrage (text/plain), also ohne CORS-Vorabfrage.
+// null = nicht erreichbar oder lokal; dann gilt der bisherige Weg.
+const SESSION_API_ON = location.protocol === "https:" && location.hostname.endsWith(".haviko.de");
+async function sessionApi(action, body = {}, keepalive = false) {
+  if (!SESSION_API_ON) return null;
+  try {
+    const r = await fetch(`https://id.haviko.de/session/${action}`, { method: "POST", credentials: "include", keepalive, headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ kind: "id", ...body }) });
+    const v = await r.json().catch(() => null);
+    return v ? { status: r.status, v } : null;
+  } catch { return null; }
 }
 const Session = {
   read() { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; } },
@@ -112,6 +124,7 @@ const Session = {
     try {
       const shared = { access_token: s.accessToken, refresh_token: s.refreshToken, expires_at: Math.floor(Date.now() / 1000) + 3300, token_type: "bearer" };
       document.cookie = `${ID_COOKIE}=${encodeURIComponent(JSON.stringify(shared))}; Max-Age=2592000; Path=/${idCookieDomain()}; Secure; SameSite=Lax`;
+      if (s.accessToken && s.refreshToken) sessionApi("set", { access_token: s.accessToken, refresh_token: s.refreshToken, expires_at: shared.expires_at }, true);
     } catch {}
   },
   clear() {
@@ -123,6 +136,15 @@ const Session = {
 
 async function refreshSession() {
   const s = Session.read();
+  // Erst der Sitzungsdienst (neuester Stand aus den Cookies). Das Cookie setzt er selbst, hier nur den Speicher der Seite.
+  const api = await sessionApi("token", { force: true });
+  if (api?.status === 200 && api.v?.access_token) {
+    const c = readIdCookie();
+    const next = { accessToken: api.v.access_token, refreshToken: c && c.accessToken === api.v.access_token ? c.refreshToken : null };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    try { sessionStorage.setItem(LEGACY_SESSION_KEY, JSON.stringify(next)); } catch {}
+    return next;
+  }
   if (!s?.refreshToken) return null;
   const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
     method: "POST", headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
@@ -144,7 +166,7 @@ async function rpc(name, body = {}, { auth = true } = {}) {
   });
   let s = auth ? Session.read() : null;
   let r = await call(s?.accessToken);
-  if (r.status === 401 && auth && s?.refreshToken) {
+  if (r.status === 401 && auth && (s?.refreshToken || SESSION_API_ON)) {
     s = await refreshSession();
     if (!s) { Session.clear(); throw new Error("Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an."); }
     r = await call(s.accessToken);
@@ -1044,7 +1066,7 @@ function renderProfile() {
   app.querySelector("[data-myreviews]").addEventListener("click", openMyReviews);
   app.querySelector("[data-chat]").addEventListener("click", openChat);
   app.querySelector("[data-delete]").addEventListener("click", openDeleteAccount);
-  app.querySelector("[data-logout]").addEventListener("click", () => { Session.clear(); state.overview = null; state.hid = null; state.login = { stage: "email", intent: "login", email: "", error: "", busy: false }; location.hash = ""; render(); });
+  app.querySelector("[data-logout]").addEventListener("click", async () => { await sessionApi("logout"); Session.clear(); state.overview = null; state.hid = null; state.login = { stage: "email", intent: "login", email: "", error: "", busy: false }; location.hash = ""; render(); });
 }
 function openProfileEditor() {
   const p = state.overview.profile || {};
