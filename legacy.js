@@ -346,7 +346,7 @@ async function loadReceipt(token) {
       .map(escapeHTML)
       .join(" · ");
     el.innerHTML = `
-      <header><div><p class="eyebrow">Digitale Rechnung</p><h1>${escapeHTML(receipt.restaurantName || "Haviko Restaurant")}</h1>${restaurantContactLine ? `<p class="receipt-restaurant-contact">${restaurantContactLine}</p>` : ""}</div><a class="link" href="${GASTPORTAL_URL}">Schließen</a></header>
+      <header><div><p class="eyebrow">Digitale Rechnung</p><h1>${escapeHTML(receipt.restaurantName || "haviko.-Restaurant")}</h1>${restaurantContactLine ? `<p class="receipt-restaurant-contact">${restaurantContactLine}</p>` : ""}</div><a class="link" href="${GASTPORTAL_URL}">Schließen</a></header>
       <div class="receipt-meta"><span>Rechnung ${escapeHTML(receipt.invoiceNumber)}</span><span>${escapeHTML(receipt.sourceName || "Direktverkauf")} · ${receipt.createdAt ? dateTime.format(new Date(receipt.createdAt)) : ""}</span><span>${escapeHTML(receipt.paymentMethodName || "Zahlung")}</span></div>
       <ul class="receipt-items">${rows}</ul>
       <div class="receipt-total"><span>Gesamt</span><span>${money.format(Number(receipt.grossAmount || 0))}</span></div>
@@ -383,7 +383,7 @@ async function downloadReceiptPDF(receipt, items) {
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(16);
-    doc.text(receipt.restaurantName || "Haviko Restaurant", pageWidth - margin, y + 6, { align: "right" });
+    doc.text(receipt.restaurantName || "haviko.-Restaurant", pageWidth - margin, y + 6, { align: "right" });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
     let headerLineY = y + 12;
@@ -826,7 +826,7 @@ async function loadSystemStatus() {
     const maintenanceEl = $("maintenance-banner");
     const incidentEl = $("incident-banner");
     if (status?.maintenance_mode) {
-      maintenanceEl.textContent = status.maintenance_message || "Haviko führt gerade Wartungsarbeiten durch. Einige Funktionen können vorübergehend eingeschränkt sein.";
+      maintenanceEl.textContent = status.maintenance_message || "haviko. führt gerade Wartungsarbeiten durch. Einige Funktionen können vorübergehend eingeschränkt sein.";
       maintenanceEl.hidden = false;
       incidentEl.hidden = true;
       return;
@@ -1296,7 +1296,7 @@ function renderStartTab() {
   const receiptRows = receipts.slice(0, 3).map(receipt => `
     <li>
       <a class="receipt-link" href="${GASTPORTAL_URL}?receipt=${encodeURIComponent(receipt.token || "")}">
-        <span><strong>${escapeHTML(receipt.invoiceNumber || "Rechnung")}</strong><br><small>${escapeHTML(restaurantNames.get(receipt.restaurantID) || "Haviko Restaurant")} · ${receipt.createdAt ? dateTime.format(new Date(receipt.createdAt)) : ""}</small></span>
+        <span><strong>${escapeHTML(receipt.invoiceNumber || "Rechnung")}</strong><br><small>${escapeHTML(restaurantNames.get(receipt.restaurantID) || "haviko.-Restaurant")} · ${receipt.createdAt ? dateTime.format(new Date(receipt.createdAt)) : ""}</small></span>
         <strong>${money.format(Number(receipt.grossAmount || 0))}</strong>
       </a>
     </li>`).join("");
@@ -1321,7 +1321,7 @@ function renderStartTab() {
 
   const loyaltyCount = restaurants.filter(restaurant => !!restaurant.loyalty).length;
   const loyaltySummary = loyaltyCount > 0
-    ? `<div class="receipt-meta">Du hast bei ${loyaltyCount} Haviko-Restaurant${loyaltyCount === 1 ? "" : "s"} Stempelkarten.</div>`
+    ? `<div class="receipt-meta">Du hast bei ${loyaltyCount} haviko.-Restaurant${loyaltyCount === 1 ? "" : "s"} Stempelkarten.</div>`
     : "";
 
   const searchValue = String($("restaurant-search")?.value || "").trim().toLowerCase();
@@ -1347,7 +1347,7 @@ function renderStartTab() {
   const nearby = Array.isArray(overview.nearbyRestaurants) ? overview.nearbyRestaurants : [];
   const nearbyBlock = nearby.length ? `
     <div class="section-divider"></div>
-    <div class="receipt-meta"><strong>Andere Haviko-Restaurants in deiner Nähe</strong></div>
+    <div class="receipt-meta"><strong>Andere haviko.-Restaurants in deiner Nähe</strong></div>
     <ul class="receipt-items">
       ${nearby.map(item => `
         <li>
@@ -2218,7 +2218,7 @@ function reviewStars(rating) {
 function reviewSummaryText(summary) {
   const count = Number(summary?.count || 0);
   if (!summary?.minimumReached || count < 5) {
-    return "Sobald mindestens fünf Bewertungen vorliegen, fasst Haviko wiederkehrendes Lob und häufige Kritikpunkte zusammen.";
+    return "Sobald mindestens fünf Bewertungen vorliegen, fasst haviko. wiederkehrendes Lob und häufige Kritikpunkte zusammen.";
   }
   const praise = [
     [Number(summary.positiveService || 0), "der aufmerksame Service"],
@@ -2495,7 +2495,7 @@ function openReportRestaurantDialog(restaurant) {
   const content = $("report-dialog-content");
   content.innerHTML = `
     <form id="report-restaurant-form" style="display:grid; gap:12px;">
-      <p style="margin:0; color:var(--muted); font-size:14px;">Melde <strong>${escapeHTML(restaurant.name || "dieses Restaurant")}</strong> bei Haviko. Wir prüfen jede Meldung manuell.</p>
+      <p style="margin:0; color:var(--muted); font-size:14px;">Melde <strong>${escapeHTML(restaurant.name || "dieses Restaurant")}</strong> bei haviko. Wir prüfen jede Meldung manuell.</p>
       <label class="field">
         <span>Grund</span>
         <select id="report-reason">
@@ -2672,7 +2672,7 @@ const DEV_BANNER_DISMISSED_KEY = "haviko_dev_banner_dismissed_v1";
   Api.rpcPublic("get_system_status").then(status => {
     if (!status?.development_banner_enabled) return;
     const banner = $("dev-banner");
-    banner.querySelector("span").textContent = status.development_banner_message || "Haviko ist aktuell noch in der Entwicklung.";
+    banner.querySelector("span").textContent = status.development_banner_message || "haviko. ist aktuell noch in der Entwicklung.";
     banner.hidden = false;
     $("dev-banner-dismiss").addEventListener("click", () => {
       banner.hidden = true;
@@ -2749,7 +2749,7 @@ function pointsDiscount(total) {
 async function openOrderPage(publicID, restaurantName, restaurantID) {
   if (!Session.read()?.accessToken) {
     showGuestPage(`<header><div><p class="eyebrow">Bestellen</p><h1>Bitte anmelden</h1></div></header>
-      <p class="field-hint" style="padding:0 24px 24px;">Zum Bestellen brauchst du ein Haviko-Konto. Melde dich oben mit deiner E-Mail an.</p>`);
+      <p class="field-hint" style="padding:0 24px 24px;">Zum Bestellen brauchst du ein haviko.-Konto. Melde dich oben mit deiner E-Mail an.</p>`);
     return;
   }
   clearInterval(orderState.pollTimer);
@@ -2821,7 +2821,7 @@ function renderOrderMenu() {
     <div class="ord-facts">
       ${menu.prep_minutes ? `<span>${orderIcon("clock", 15)} ca. ${Number(menu.prep_minutes)} Min.</span>` : ""}
       ${menu.minimum_order_cents ? `<span>Mindestbestellwert ${money.format(menu.minimum_order_cents / 100)}</span>` : ""}
-      ${orderState.points != null ? `<span class="ord-points">${orderIcon("star", 15)} ${orderState.points} Haviko Punkte</span>` : ""}
+      ${orderState.points != null ? `<span class="ord-points">${orderIcon("star", 15)} ${orderState.points} haviko.-Punkte</span>` : ""}
     </div>
     <div class="ord-cats">${sections.map(([title], index) => `<a href="#ord-sec-${index}" class="ord-cat">${escapeHTML(title)}</a>`).join("")}</div>
     ${sections.map(([title, list], index) => `
@@ -2890,10 +2890,10 @@ function renderOrderCart() {
       <label class="field"><span>Name für die Abholung</span><input id="ord-name" required value="${escapeHTML(name)}"></label>
       <label class="field"><span>Telefon</span><input id="ord-phone" type="tel" required value="${escapeHTML(profile.phone || "")}"></label>
       <label class="field"><span>Anmerkung (optional)</span><textarea id="ord-note" rows="2" maxlength="300" placeholder="z. B. ohne Zwiebeln"></textarea></label>
-      ${orderState.points >= 100 ? `<label class="ord-redeem"><input type="checkbox" id="ord-redeem" ${orderState.redeem ? "checked" : ""}> <span>${orderIcon("star", 16)} Haviko Punkte einlösen (${orderState.points} Punkte = bis zu ${money.format(Math.floor(orderState.points / 100))})</span></label>` : ""}
+      ${orderState.points >= 100 ? `<label class="ord-redeem"><input type="checkbox" id="ord-redeem" ${orderState.redeem ? "checked" : ""}> <span>${orderIcon("star", 16)} haviko.-Punkte einlösen (${orderState.points} Punkte = bis zu ${money.format(Math.floor(orderState.points / 100))})</span></label>` : ""}
       <div class="ord-sum">
         <span>Zwischensumme</span><b>${money.format(total)}</b>
-        ${discount ? `<span>Haviko Punkte</span><b class="ord-green">−${money.format(discount)}</b>` : ""}
+        ${discount ? `<span>haviko.-Punkte</span><b class="ord-green">−${money.format(discount)}</b>` : ""}
         <span class="ord-total">Gesamt</span><b class="ord-total">${money.format(total - discount)}</b>
       </div>
       ${belowMinimum ? `<p class="form-error visible">Mindestbestellwert: ${money.format(minimum)}</p>` : ""}
@@ -2966,7 +2966,7 @@ function renderOrderStatus(orderID, requestID, initial) {
       </div>
       ${status.items?.length ? `<ul class="ord-list">${status.items.map(item => `<li class="ord-item"><span class="ord-text"><b>${item.quantity}× ${escapeHTML(item.name)}</b></span>${item.unit_price != null ? `<small>${money.format(Number(item.unit_price) * item.quantity)}</small>` : ""}</li>`).join("")}</ul>` : ""}
       <div class="ord-sum" style="margin:0 24px 24px;">
-        ${status.points_discount ? `<span>Haviko Punkte</span><b class="ord-green">−${money.format(Number(status.points_discount))}</b>` : ""}
+        ${status.points_discount ? `<span>haviko.-Punkte</span><b class="ord-green">−${money.format(Number(status.points_discount))}</b>` : ""}
         <span class="ord-total">Gesamt</span><b class="ord-total">${money.format(Number(status.total || 0))}</b>
         ${status.points_earned ? `<span>Gesammelt</span><b class="ord-green">+${status.points_earned} Punkte</b>` : ""}
       </div>

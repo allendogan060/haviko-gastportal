@@ -160,7 +160,7 @@ async function rpc(name, body = {}, { auth = true } = {}) {
 function friendlyError(message) {
   const m = message.toLowerCase();
   if (m.includes("invalid_points")) return "Die Punkte konnten nicht eingelöst werden.";
-  if (m.includes("not enough") || m.includes("insufficient")) return "Du hast nicht genug Haviko Punkte.";
+  if (m.includes("not enough") || m.includes("insufficient")) return "Du hast nicht genug haviko.-Punkte.";
   if (m.includes("minimum")) return "Der Mindestbestellwert ist noch nicht erreicht.";
   if (m.includes("closed") || m.includes("disabled") || m.includes("not accepting")) return "Das Restaurant nimmt gerade keine Bestellungen an.";
   if (m.includes("invalid input syntax")) return "Dieser Link ist ungültig oder nicht mehr verfügbar.";
@@ -383,12 +383,12 @@ function render() {
 
 function devBanner() {
   if (localStorage.getItem(BANNER_KEY)) return "";
-  return `<div class="dev-banner"><span>Haviko ist aktuell noch in der Entwicklung.</span><button type="button" data-close-banner aria-label="Ausblenden">${ic("x")}</button></div>`;
+  return `<div class="dev-banner"><span>haviko. ist aktuell noch in der Entwicklung.</span><button type="button" data-close-banner aria-label="Ausblenden">${ic("x")}</button></div>`;
 }
 function tabbar(active) {
   const t = (key, icon, label) => `<button type="button" class="${active === key ? "on" : ""}" data-go="${key === "home" ? "/" : "/" + key}" aria-label="${label}">${ic(icon)}<span class="tl">${label}</span></button>`;
   return `<nav class="tabbar">
-    <a class="tb-brand" href="#/"><b>Haviko</b><small>Gastportal</small></a>
+    <a class="tb-brand" href="#/"><b>haviko.</b><small>Gastportal</small></a>
     <button type="button" class="tab-search" data-search aria-label="Suchen">${ic("search")}<span class="tl">Suchen</span></button>
     <div class="tabs">${t("home", "home", "Start")}${t("bestellungen", "bag", "Bestellungen")}${t("wallet", "wallet", "Wallet")}${t("profil", "profile", "Profil")}</div>
     <button type="button" class="qr-fab" data-qr aria-label="Dein Code">${ic("qr")}<span class="tl">Mein Code</span></button>
@@ -432,7 +432,7 @@ function renderHome() {
     ${devBanner()}
     <div class="hello">
       <div><h1>Hallo ${esc(firstName() || "du")}</h1><p>Entdecke Restaurants in deiner Nähe.</p></div>
-      <div class="hello-actions"><button type="button" class="round" data-bell aria-label="Mitteilungen">${ic("bell")}</button><button type="button" class="round hid-av" data-go="/profil" aria-label="HAVIKO ID und Profil">${hidAvatar()}</button></div>
+      <div class="hello-actions"><button type="button" class="round" data-bell aria-label="Mitteilungen">${ic("bell")}</button><button type="button" class="round hid-av" data-go="/profil" aria-label="haviko. ID und Profil">${hidAvatar()}</button></div>
     </div>
     <div class="segment">
       <button type="button" class="${state.mode === "order" ? "on" : ""}" data-mode="order">${ic("bag")} Bestellen</button>
@@ -574,7 +574,7 @@ function paintRestaurant() {
     ${!items.length && !menu.error ? `<div class="empty"><b>Gerade keine Online-Bestellung</b>Dieses Restaurant nimmt im Moment keine Abholbestellungen an. Du kannst aber einen Tisch reservieren.</div>` : ""}
     ${popHTML}${secHTML}
   </div>
-  ${count ? `<button type="button" class="cartbar" data-go="/warenkorb"><span class="count">${count}</span><span class="lbl"><b>Warenkorb ansehen</b><small>+${Math.floor(total)} Haviko Punkte</small></span><span class="sum">${money.format(total)}</span></button>` : ""}`;
+  ${count ? `<button type="button" class="cartbar" data-go="/warenkorb"><span class="count">${count}</span><span class="lbl"><b>Warenkorb ansehen</b><small>+${Math.floor(total)} haviko.-Punkte</small></span><span class="sum">${money.format(total)}</span></button>` : ""}`;
 
   bindCommon();
   const findItem = id => items.find(i => i.id === id);
@@ -667,12 +667,12 @@ function renderCart() {
     ${upsell.length ? `<div class="group-title">Passt dazu</div><div class="upsell">${upsell.map(i => `<div class="up">${letterTile(i.name)}<b>${esc(i.name)}</b><span>${(i.sizes || []).length ? "ab " + money.format(Math.min(...i.sizes.map(s => Number(s.price)))) : money.format(Number(i.price))}</span><button type="button" data-up="${esc(i.id)}">${ic("plus")} Hinzufügen</button></div>`).join("")}</div>` : ""}
     <div class="group-title">Notiz für das Restaurant</div>
     <textarea class="note" id="note" maxlength="300" placeholder="Zum Beispiel: Pizza bitte gut durch">${esc(state.note)}</textarea>
-    ${state.points >= 100 ? `<div class="redeem" data-redeem><span class="coin">H</span><span class="t">Haviko Punkte einlösen<br><small>${state.points} Punkte · bis zu ${money.format(Math.floor(state.points / 100))}</small></span><span class="switch ${state.redeem ? "on" : ""}"></span></div>` : ""}
+    ${state.points >= 100 ? `<div class="redeem" data-redeem><span class="coin">H</span><span class="t">haviko.-Punkte einlösen<br><small>${state.points} Punkte · bis zu ${money.format(Math.floor(state.points / 100))}</small></span><span class="switch ${state.redeem ? "on" : ""}"></span></div>` : ""}
     <div class="group-title">Zusammenfassung</div>
     <div class="box sum-box">
       <div class="sum-row"><span>Zwischensumme</span><span>${money.format(total)}</span></div>
       <div class="sum-row"><span>Servicegebühr</span><span>${money.format(0)}</span></div>
-      ${disc ? `<div class="sum-row"><span>Haviko Punkte</span><span class="green">−${money.format(disc)}</span></div>` : ""}
+      ${disc ? `<div class="sum-row"><span>haviko.-Punkte</span><span class="green">−${money.format(disc)}</span></div>` : ""}
       <div class="sum-row total"><span>Gesamt</span><span>${money.format(total - disc)}</span></div>
       <div class="earn"><span class="coin">H</span>Du sammelst <b>+${Math.floor(total - disc)} Punkte</b></div>
     </div>
@@ -754,7 +754,7 @@ function renderCheckout(error = "") {
     <div class="box sum-box">
       <div class="sum-row"><span>Zwischensumme</span><span>${money.format(subtotal)}</span></div>
       ${delivery ? `<div class="sum-row"><span>Liefergebühr</span><span>${fee ? money.format(fee) : "kostenlos"}</span></div>` : ""}
-      ${disc ? `<div class="sum-row"><span>Haviko Punkte</span><span class="green">−${money.format(disc)}</span></div>` : ""}
+      ${disc ? `<div class="sum-row"><span>haviko.-Punkte</span><span class="green">−${money.format(disc)}</span></div>` : ""}
       <div class="sum-row total"><span>${online ? "Gesamt" : delivery ? "Zu zahlen bei Lieferung" : "Zu zahlen vor Ort"}</span><span>${money.format(total - disc)}</span></div>
       <div class="earn"><span class="coin">H</span>Du sammelst <b>+${Math.floor(subtotal - disc)} Punkte</b></div>
     </div>
@@ -960,9 +960,9 @@ async function renderWallet() {
     <div class="titlebar"><h1>Wallet</h1><div class="actions"><button type="button" class="round" data-bell aria-label="Mitteilungen">${ic("bell")}</button></div></div>
     ${devBanner()}
     <div style="height:14px"></div>
-    <div class="pcard"><small>Haviko Punkte</small>
+    <div class="pcard"><small>haviko.-Punkte</small>
       <div class="bal"><span class="coin big">H</span>${pts.toLocaleString("de-DE")}</div>
-      <p>entspricht ${money.format(Math.floor(pts / 100))} Guthaben · in allen Haviko-Restaurants</p>
+      <p>entspricht ${money.format(Math.floor(pts / 100))} Guthaben · in allen haviko.-Restaurants</p>
       <div class="tier">${tier}${next ? ` · noch ${(hi - pts).toLocaleString("de-DE")} Punkte bis ${next}` : " · höchste Stufe"}</div>
       <div class="prog"><i style="width:${(progress * 100).toFixed(1)}%"></i></div>
     </div>
@@ -978,10 +978,10 @@ async function renderWallet() {
       <div class="pay"><span class="ic" style="background:#5f7fe0">${ic("card")}</span><span class="t"><b>Kredit- oder Debitkarte</b><span>Visa, Mastercard, Amex</span></span><span class="tag soon">Bald verfügbar</span></div>
     </div>
     <div class="sec-head" style="padding-top:22px"><h2 style="font-family:var(--rounded);font-size:21px;color:var(--forest)">Stempelkarten</h2></div>
-    ${stamps || `<div class="empty"><b>Noch keine Stempelkarten</b>Sammle Stempel bei jedem Besuch in einem Haviko-Restaurant.</div>`}
+    ${stamps || `<div class="empty"><b>Noch keine Stempelkarten</b>Sammle Stempel bei jedem Besuch in einem haviko.-Restaurant.</div>`}
   </div>${tabbar("wallet")}`;
   bindCommon();
-  app.querySelector("[data-rewards]").addEventListener("click", () => openSheet(`<h2>Prämien</h2><p class="sub">100 Haviko Punkte = 1 € Rabatt. Löse deine Punkte im Warenkorb ein.</p>${stamps || '<p class="sub">Noch keine Stempelkarten.</p>'}`));
+  app.querySelector("[data-rewards]").addEventListener("click", () => openSheet(`<h2>Prämien</h2><p class="sub">100 haviko.-Punkte = 1 € Rabatt. Löse deine Punkte im Warenkorb ein.</p>${stamps || '<p class="sub">Noch keine Stempelkarten.</p>'}`));
   app.querySelector("[data-receipts]").addEventListener("click", openReceipts);
   if (state.points == null) {
     const p = await rpc("get_my_haviko_points").catch(() => null);
@@ -1008,14 +1008,14 @@ function renderProfile() {
   app.innerHTML = `<div class="screen">
     <div class="titlebar"><h1>Profil</h1><div class="actions"><button type="button" class="round" data-bell aria-label="Mitteilungen">${ic("bell")}</button></div></div>
     ${devBanner()}
-    <div class="group-title">HAVIKO ID</div>
+    <div class="group-title">haviko. ID</div>
     <div class="list">
       <div class="acct" data-edit><span class="avatar hid-av">${state.hid ? hidAvatar() : esc(initials)}</span><span class="t"><b>${esc(name)}</b><span>${esc(o.email)}</span>${state.hid?.haviko_id ? `<span class="hid-no">${ic("idkey")}${esc(state.hid.haviko_id)}</span>` : ""}</span>${ic("chev", "chev")}</div>
-      <a class="row" href="${HV_ID_URL}">${ic("idkey")}<span class="t">HAVIKO ID verwalten</span>${ic("chev", "chev")}</a>
+      <a class="row" href="${HV_ID_URL}">${ic("idkey")}<span class="t">haviko. ID verwalten</span>${ic("chev", "chev")}</a>
       <a class="row" href="${HV_ID_URL}#apps">${ic("apps")}<span class="t">Verbundene Apps</span>${ic("chev", "chev")}</a>
       <a class="row" href="https://id.haviko.de/?from=business">${ic("store")}<span class="t">Mein Restaurant</span>${ic("chev", "chev")}</a>
     </div>
-    <p class="hid-note">Dein Gastkonto ist deine HAVIKO ID. Damit meldest du dich auch im Website Builder, bei Domains und in allen weiteren Haviko-Apps an.</p>
+    <p class="hid-note">Dein Gastkonto ist deine haviko. ID. Damit meldest du dich auch im Website Builder, bei Domains und in allen weiteren haviko.-Apps an.</p>
     <div class="group-title">Meine Aktivitäten</div>
     <div class="list">
       ${row("file", "Digitale Belege", "data-receipts")}
@@ -1040,7 +1040,7 @@ function renderProfile() {
   bindCommon();
   app.querySelector("[data-edit]").addEventListener("click", openProfileEditor);
   app.querySelector("[data-receipts]").addEventListener("click", openReceipts);
-  app.querySelector("[data-about]").addEventListener("click", () => openSheet(`<h2>Haviko Gastportal</h2><p class="sub">Bestellen, reservieren und Haviko Punkte sammeln - im Web genauso wie in der App.</p><a class="cta center" href="https://apps.apple.com/app/id6794772408" target="_blank" rel="noopener">App laden</a>`));
+  app.querySelector("[data-about]").addEventListener("click", () => openSheet(`<h2>haviko. Gastportal</h2><p class="sub">Bestellen, reservieren und haviko.-Punkte sammeln - im Web genauso wie in der App.</p><a class="cta center" href="https://apps.apple.com/app/id6794772408" target="_blank" rel="noopener">App laden</a>`));
   app.querySelector("[data-myreviews]").addEventListener("click", openMyReviews);
   app.querySelector("[data-chat]").addEventListener("click", openChat);
   app.querySelector("[data-delete]").addEventListener("click", openDeleteAccount);
@@ -1087,7 +1087,7 @@ function openSheet(html, bind) {
 function closeSheet() { document.querySelectorAll(".backdrop").forEach(b => b.remove()); }
 
 async function openWalletCode() {
-  openSheet(`<h2>Dein Haviko Code</h2><p class="sub">Zeig den Code im Restaurant, um Stempel und Punkte zu sammeln.</p><div class="qr-box" id="qr"><div class="spinner" style="margin:40px"></div></div>`);
+  openSheet(`<h2>Dein haviko.-Code</h2><p class="sub">Zeig den Code im Restaurant, um Stempel und Punkte zu sammeln.</p><div class="qr-box" id="qr"><div class="spinner" style="margin:40px"></div></div>`);
   try {
     const code = await rpc("get_my_guest_wallet_code");
     const box = document.getElementById("qr");
@@ -1264,11 +1264,11 @@ async function renderReceipt(token) {
       return { name: i.name ?? i.productName ?? "Position", q, total: q * u };
     });
     const fiscal = [["Kassen-Ser.-Nr.", r.cashRegisterSerialNumber], ["TSE-Ser.-Nr.", r.tseSerialNumber], ["Transaktion Nr.", r.tseTransactionNumber], ["Signaturzähler", r.tseSignatureCounter], ["Signatur", r.tseSignature]].filter(([, v]) => v != null && String(v).trim() !== "");
-    document.getElementById("rc-sub").textContent = r.restaurantName || "Haviko Restaurant";
+    document.getElementById("rc-sub").textContent = r.restaurantName || "haviko.-Restaurant";
     const contact = [r.restaurantAddress, r.restaurantPhone, r.restaurantEmail].filter(v => v && String(v).trim()).map(esc).join(" · ");
     el.innerHTML = `
       <div class="box sum-box">
-        <div class="rc-head"><b>${esc(r.restaurantName || "Haviko Restaurant")}</b>${contact ? `<small>${contact}</small>` : ""}</div>
+        <div class="rc-head"><b>${esc(r.restaurantName || "haviko.-Restaurant")}</b>${contact ? `<small>${contact}</small>` : ""}</div>
         <div class="sum-row" style="color:var(--muted)"><span>Rechnung ${esc(r.invoiceNumber)}</span><span>${r.createdAt ? new Date(r.createdAt).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" }) : ""}</span></div>
         <div class="sum-row" style="color:var(--muted)"><span>${esc(r.sourceName || "Direktverkauf")}</span><span>${esc(r.paymentMethodName || "Zahlung")}</span></div>
         <div class="rc-sep"></div>
@@ -1364,7 +1364,7 @@ const CHAT_KEY = "haviko_gast_chat";
 function openChat() {
   let history = [];
   try { history = JSON.parse(localStorage.getItem(CHAT_KEY) || "[]"); } catch {}
-  const bubbles = () => history.map(m => `<div class="bubble ${m.role}">${esc(m.content)}</div>`).join("") || `<div class="bubble assistant">Hallo, ich bin Haviki. Frag mich zu Restaurants, Bestellungen, Reservierungen oder Haviko Punkten.</div>`;
+  const bubbles = () => history.map(m => `<div class="bubble ${m.role}">${esc(m.content)}</div>`).join("") || `<div class="bubble assistant">Hallo, ich bin Haviki. Frag mich zu Restaurants, Bestellungen, Reservierungen oder haviko.-Punkten.</div>`;
   openSheet(`<div class="chat-head"><h2>Haviki</h2><button type="button" class="round" data-clear aria-label="Verlauf löschen">${ic("trash")}</button></div>
     <div class="chat" id="chat">${bubbles()}</div>
     <form class="chat-input" id="chf"><input name="m" placeholder="Nachricht an Haviki" autocomplete="off"><button type="submit" aria-label="Senden">${ic("arrow")}</button></form>`, sheet => {
@@ -1418,7 +1418,7 @@ function renderLogin() {
   const L = state.login;
   let body = "";
   if (L.stage === "email") {
-    body = `<div><h2>${L.intent === "login" ? "Mit HAVIKO ID anmelden" : "HAVIKO ID erstellen"}</h2><p>${L.intent === "login" ? "Melde dich mit deiner E-Mail-Adresse an, um zu bestellen, zu reservieren und Punkte zu sammeln. Dieselbe HAVIKO ID gilt auch für Websites und alle Haviko-Dienste." : "Erstelle deine kostenlose HAVIKO ID mit deiner E-Mail-Adresse. Damit nutzt du das Gastportal und alle weiteren Haviko-Dienste."}</p></div>
+    body = `<div><h2>${L.intent === "login" ? "Mit haviko. ID anmelden" : "haviko. ID erstellen"}</h2><p>${L.intent === "login" ? "Melde dich mit deiner E-Mail-Adresse an, um zu bestellen, zu reservieren und Punkte zu sammeln. Dieselbe haviko. ID gilt auch für Websites und alle haviko.-Dienste." : "Erstelle deine kostenlose haviko. ID mit deiner E-Mail-Adresse. Damit nutzt du das Gastportal und alle weiteren haviko.-Dienste."}</p></div>
       <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="du@beispiel.de" value="${esc(L.email)}">
       <button type="button" class="btn-white" id="next" ${L.busy ? "disabled" : ""}>${L.busy ? "Bitte warten …" : "Weiter"} ${ic("arrow")}</button>
       <div class="or">oder</div>
@@ -1439,7 +1439,7 @@ function renderLogin() {
       <button type="button" class="btn-white" id="save" ${L.busy ? "disabled" : ""}>Weiter ${ic("arrow")}</button>`;
   }
   app.innerHTML = `<div class="login">
-    <div class="login-brand"><span class="cap"></span>${ic("qr")}<div class="wm"><b>Haviko</b><span>Gastportal</span></div><div class="welcome">Willkommen</div></div>
+    <div class="login-brand"><span class="cap"></span>${ic("qr")}<div class="wm"><b>haviko.</b><span>Gastportal</span></div><div class="welcome">Willkommen</div></div>
     <div class="login-card">${body}${L.error ? `<div class="login-err">${ic("alert")}${esc(L.error)}</div>` : ""}</div>
     <div class="legal-links"><a href="https://haviko.de/datenschutz/">Datenschutz</a><a href="https://haviko.de/impressum/">Impressum</a><a href="https://support.haviko.de/">Hilfe</a></div>
   </div>`;
