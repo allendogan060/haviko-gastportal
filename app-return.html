@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://dlapwemckfhxklytbqkk.supabase.co wss://dlapwemckfhxklytbqkk.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="robots" content="noindex">
 <title>Zurück zur App</title>
 <style>body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#F6F1EA;color:#09403A;display:grid;place-items:center;min-height:100vh;text-align:center}a{display:inline-block;margin-top:18px;padding:14px 22px;border-radius:99px;background:#097359;color:#fff;text-decoration:none;font-weight:600}</style>
@@ -12,13 +13,6 @@
 <p>Du wirst zur App zurückgeleitet ...</p>
 <a id="open" href="#">Zur App</a>
 </main>
-<script>
-  const p = new URLSearchParams(location.search);
-  const order = (p.get("paid_order") || "").replace(/[^0-9a-fA-F-]/g, "");
-  const paid = p.get("paid") === "1" ? "1" : "0";
-  const target = "havikogast://paid?order=" + order + "&paid=" + paid;
-  document.getElementById("open").href = target;
-  location.replace(target);
-</script>
+<script src="./app-return.js?v=1"></script>
 </body>
 </html>

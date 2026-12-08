@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://dlapwemckfhxklytbqkk.supabase.co wss://dlapwemckfhxklytbqkk.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="theme-color" content="#ffffff">
   <meta name="robots" content="noindex, nofollow">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,15 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="https://login.haviko.de/assets/apple-touch-icon.png">
   <link rel="preconnect" href="https://dlapwemckfhxklytbqkk.supabase.co" crossorigin>
   <title>Gastportal - Haviko</title>
-  <script>
-    // Alte Links (Rechnung, Tisch-QR, Magic-Link) laufen weiter über die bisherige Seite.
-    (function () {
-      var q = new URLSearchParams(location.search);
-      if (q.get("receipt")) location.replace("/#/beleg/" + encodeURIComponent(q.get("receipt")));
-      else if (q.get("table") && q.get("r")) location.replace("/#/tisch/" + encodeURIComponent(q.get("r")) + "/" + encodeURIComponent(q.get("table")));
-      else if (q.get("table")) location.replace("/legacy.html" + location.search + location.hash);
-    })();
-  </script>
+  <script src="./legacy-redirect.js?v=1"></script>
   <link rel="stylesheet" href="/gast.css?v=8">
   <script src="./assets/qrcode.js?v=3" defer></script>
 </head>
