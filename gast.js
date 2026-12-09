@@ -415,8 +415,18 @@ function go(path) { if (location.hash !== `#${path}`) location.hash = path; else
 window.addEventListener("hashchange", () => { closeSheet(); render(); window.scrollTo(0, 0); });
 function route() { return (location.hash.replace(/^#/, "") || "/").split("/").filter(Boolean); }
 
+// Haviki (KI-Assistent unten rechts, haviki.js): nur auf der Seite eines Restaurants, mit dessen Kennung und Namen.
+// Haviki nutzt im Gastportal nur öffentliche Infos (Speisekarte, Allergene, Öffnungszeiten) und braucht eine haviko. ID.
+function setHavikiContext(id, name) {
+  const d = document.documentElement.dataset;
+  if (id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    d.havikiPlace = String(name || "").slice(0, 60); d.havikiScreen = "Speisekarte"; d.havikiRestaurant = id;
+  } else { delete d.havikiRestaurant; delete d.havikiPlace; delete d.havikiScreen; }
+}
+
 function render() {
   clearInterval(state.pollTimer);
+  setHavikiContext(null);
   const [page, arg] = route();
   if (page === "beleg") return renderReceipt(decodeURIComponent(arg || ""));
   if (page === "tisch") return renderTableOrder(decodeURIComponent(arg || ""), decodeURIComponent(route()[2] || ""));
@@ -567,6 +577,7 @@ async function renderRestaurant(publicID) {
 function paintRestaurant() {
   const r = state.restaurant;
   const menu = state.menu;
+  setHavikiContext(r.restaurantID || menu?.restaurant_id, r.name);
   const items = menuItems();
   const q = state.menuQuery.trim().toLowerCase();
   const visible = items.filter(i => !q || `${i.name} ${i.description || ""}`.toLowerCase().includes(q));
