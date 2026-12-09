@@ -93,6 +93,7 @@ svg { display: block; }
 .btn-pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 14px; background: var(--action); color: #fff; font-weight: 700; font-size: 17px; }
 .empty { margin: 30px 16px; padding: 28px 20px; border-radius: 22px; background: var(--mint); text-align: center; color: var(--muted); }
 .empty b { display: block; color: var(--forest); font-size: 18px; margin-bottom: 6px; }
+.empty .empty-illu { display: block; max-width: 100%; height: auto; margin: 0 auto 12px; }
 
 /* Bottom tab bar */
 .tabbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom)); width: min(520px, 100%); padding: 0 10px; display: flex; align-items: center; gap: 10px; z-index: 40; pointer-events: none; }

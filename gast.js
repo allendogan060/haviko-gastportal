@@ -12,6 +12,36 @@ const money = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR
 const app = document.getElementById("app");
 
 // ---------------------------------------------------------------------------
+// Illustrationen für Leerzustände (haviko.-Satz). Das Modul lädt per dynamischem Import von der eigenen
+// Adresse (CSP script-src 'self'). Jede .empty-Box bekommt ihr Motiv passend zum Titel, data-illu überschreibt.
+// ---------------------------------------------------------------------------
+const EMPTY_ILLU = [
+  [/nicht verfügbar|nicht geladen|nicht erreichbar/, "error"],
+  [/gefunden|Treffer|passend/, "no-results"],
+  [/Bestellung|Speisekarte/, "empty-orders"],
+  [/Reservierung/, "empty-reservations"],
+  [/Bewertung/, "empty-reviews"],
+  [/Mitteilung|Meldung/, "empty-notifications"],
+  [/Beleg|Rechnung/, "empty-files"],
+  [/Verbindung|offline/i, "offline"]
+];
+let illustrate = null;
+function decorateEmptyStates() {
+  if (!illustrate) return;
+  document.querySelectorAll(".empty:not([data-illu-done])").forEach((el) => {
+    el.dataset.illuDone = "1";
+    const title = (el.querySelector("b") || el).textContent || "";
+    const art = el.dataset.illu || (EMPTY_ILLU.find(([re]) => re.test(title)) || [0, "empty-generic"])[1];
+    el.insertAdjacentHTML("afterbegin", illustrate(art, { size: 150, className: "empty-illu" }));
+  });
+}
+import("./illustrations.js?v=1").then((m) => {
+  illustrate = m.illustration;
+  decorateEmptyStates();
+  new MutationObserver(decorateEmptyStates).observe(document.documentElement, { childList: true, subtree: true });
+}).catch(() => {});
+
+// ---------------------------------------------------------------------------
 // Icons (keine Emojis)
 // ---------------------------------------------------------------------------
 const P = {
@@ -1153,7 +1183,7 @@ async function openWalletCode() {
 }
 function openReceipts() {
   const list = (state.overview.receipts || []).slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-  openSheet(`<h2>Digitale Belege</h2>${list.length ? `<div class="list" style="margin:8px 0 0">${list.map(r => `<a class="row" href="#/beleg/${encodeURIComponent(r.token)}" data-close>${ic("receipt")}<span class="t">${esc(r.restaurantName || r.invoiceNumber || "Beleg")}<br><small style="color:var(--muted)">${r.createdAt ? new Date(r.createdAt).toLocaleDateString("de-DE") : ""} · ${money.format(Number(r.grossAmount || 0))}</small></span>${ic("chev", "chev")}</a>`).join("")}</div>` : '<p class="sub">Noch keine digitalen Belege.</p>'}`);
+  openSheet(`<h2>Digitale Belege</h2>${list.length ? `<div class="list" style="margin:8px 0 0">${list.map(r => `<a class="row" href="#/beleg/${encodeURIComponent(r.token)}" data-close>${ic("receipt")}<span class="t">${esc(r.restaurantName || r.invoiceNumber || "Beleg")}<br><small style="color:var(--muted)">${r.createdAt ? new Date(r.createdAt).toLocaleDateString("de-DE") : ""} · ${money.format(Number(r.grossAmount || 0))}</small></span>${ic("chev", "chev")}</a>`).join("")}</div>` : '<div class="empty"><b>Noch keine digitalen Belege</b></div>'}`);
 }
 async function openNotifications() {
   openSheet(`<h2>Mitteilungen</h2><div id="nl"><div class="spinner" style="margin:30px auto"></div></div>`);
@@ -1161,7 +1191,7 @@ async function openNotifications() {
     const list = await rpc("list_my_guest_notifications");
     const el = document.getElementById("nl");
     if (!el) return;
-    el.innerHTML = (list || []).length ? list.map(n => `<div class="notif"><span class="dot">${ic("bell")}</span><span><b>${esc(n.title || "Mitteilung")}</b><span>${esc(n.body || n.message || "")}</span></span></div>`).join("") : '<p class="sub">Keine neuen Mitteilungen.</p>';
+    el.innerHTML = (list || []).length ? list.map(n => `<div class="notif"><span class="dot">${ic("bell")}</span><span><b>${esc(n.title || "Mitteilung")}</b><span>${esc(n.body || n.message || "")}</span></span></div>`).join("") : '<div class="empty"><b>Keine neuen Mitteilungen</b></div>';
   } catch (e) {
     const el = document.getElementById("nl");
     if (el) el.innerHTML = `<div class="err" style="margin:0">${esc(e.message)}</div>`;
